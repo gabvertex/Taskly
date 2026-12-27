@@ -32,7 +32,7 @@ export async function POST(request: Request) {
     const response = await fetch("https://formsubmit.co/ajax/" + endpoint, {
       method: "POST",
       redirect: "error",
-      signal: AbortSignal.timeout(15000),
+      signal: AbortSignal.timeout(35000),
       headers: {
         "Content-Type": "application/json",
         Accept: "application/json",
@@ -51,11 +51,13 @@ export async function POST(request: Request) {
     if (/activat|confirm your email/i.test(String(data?.message || ""))) {
       return failure(503, "activation_required");
     }
-    if (!response.ok || !(data?.success === true || data?.success === "true")) {
-      return failure(response.status === 429 ? 429 : 502, "delivery_failed");
-    }
+    if (response.status === 429) return failure(429, "delivery_failed");
+    if (response.status >= 500) return failure(502, "provider_unavailable");
+    if (!response.ok) return failure(502, "provider_rejected");
+    if (!(data?.success === true || data?.success === "true")) return failure(502, "delivery_failed");
     return NextResponse.json({ success: true });
-  } catch {
-    return failure(502, "delivery_failed");
+  } catch (error) {
+    if (error instanceof Error && error.name === "TimeoutError") return failure(504, "provider_timeout");
+    return failure(502, "provider_unreachable");
   }
 }

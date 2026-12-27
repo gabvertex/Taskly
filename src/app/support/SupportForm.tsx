@@ -57,6 +57,13 @@ export default function SupportForm() {
     );
   }
 
+  // I client di posta possono troncare URI lunghi. In quel caso lasciamo
+  // il testo nel modulo e chiediamo di copiarlo prima di aprire la bozza.
+  const contact = "gabriele.forestieri0912@gmail.com";
+  const mailto = "mailto:" + contact + "?subject=Taskly%20Support";
+  const body = new URLSearchParams({ body: message.replace(/\r?\n/g, "\r\n") }).toString().replaceAll("+", "%20");
+  const fits = mailto.length + body.length + 1 <= 1800;
+
   return (
     <form onSubmit={handleSend} className="space-y-4">
       <input type="text" name="website" tabIndex={-1} autoComplete="off" hidden aria-hidden="true" />
@@ -107,7 +114,13 @@ export default function SupportForm() {
       {status === "error" && (
         <p role="alert" className="text-sm text-red-500">
           {t(problem)}
-          {problem === "auth.supportError" && <a className="block break-all underline" href="mailto:gabriele.forestieri0912@gmail.com">gabriele.forestieri0912@gmail.com</a>}
+          {problem === "auth.supportError" && <>
+            {!fits && <span className="block">{t("auth.supportCopyFirst")}</span>}
+            <a className="mt-1 block break-words font-semibold text-cyan-700 dark:text-cyan-300 underline"
+              href={fits ? mailto + "&" + body : mailto}>
+              {t("auth.supportOpenEmail")} {contact}
+            </a>
+          </>}
         </p>
       )}
 

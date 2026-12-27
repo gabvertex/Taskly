@@ -133,7 +133,9 @@ export const authIt: Record<string, string> = {
   "auth.supportEmailPlaceholder": "tua@email.it",
   "auth.supportMessageLabel": "Messaggio",
   "auth.supportMessagePlaceholder": "Descrivi il problema o il feedback...",
-  "auth.supportError": "Errore nell'invio. Riprova più tardi.",
+  "auth.supportError": "Non abbiamo ricevuto conferma dell’invio. Il testo è ancora qui. Puoi riprovare più tardi o usare la tua app di posta.",
+  "auth.supportCopyFirst": "Il messaggio è lungo. Copialo e incollalo nella nuova email.",
+  "auth.supportOpenEmail": "Scrivi a",
   "auth.supportSending": "Invio in corso...",
   "auth.supportSend": "Invia messaggio",
 
@@ -346,7 +348,9 @@ export const authEn: Record<string, string> = {
   "auth.supportEmailPlaceholder": "you@email.com",
   "auth.supportMessageLabel": "Message",
   "auth.supportMessagePlaceholder": "Describe the issue or feedback...",
-  "auth.supportError": "Failed to send. Please try again later.",
+  "auth.supportError": "We couldn’t confirm submission. Your message is still here. Try again later or use your email app.",
+  "auth.supportCopyFirst": "Your message is long. Copy it and paste it into the new email.",
+  "auth.supportOpenEmail": "Email",
   "auth.supportSending": "Sending...",
   "auth.supportSend": "Send message",
 
