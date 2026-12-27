@@ -1,96 +1,61 @@
-import { NextResponse } from 'next/server';
-import { Resend } from 'resend';
+import { NextResponse } from "next/server";
+import { APP_URL } from "@/lib/site";
 
-const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
-const SUPPORT_EMAIL = process.env.SUPPORT_EMAIL;
-// onboarding@resend.dev funziona senza dominio verificato ma consegna solo
-// all'email del proprietario dell'account Resend: va bene per la casella di
-// supporto. Con un dominio verificato impostare RESEND_FROM.
-const RESEND_FROM = process.env.RESEND_FROM || 'Taskly <onboarding@resend.dev>';
-
-// Encode untrusted values before they enter the HTML email body so a
-// submission cannot inject markup into the operator's inbox.
-function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, (c) => {
-    switch (c) {
-      case '&':
-        return '&amp;';
-      case '<':
-        return '&lt;';
-      case '>':
-        return '&gt;';
-      case '"':
-        return '&quot;';
-      default:
-        return '&#39;';
-    }
-  });
-}
+// La destinazione viene scelta dal server, mai dal modulo pubblico.
+const inbox = process.env.SUPPORT_EMAIL?.trim() || "gabriele.forestieri0912@gmail.com";
+const endpoint = process.env.FORMSUBMIT_TOKEN?.trim() || inbox;
+const validEmail = (email: string) =>
+  email.length <= 254 && /^[a-z0-9._%+-]+@[a-z0-9.-]+\.[a-z]{2,}$/i.test(email);
+const failure = (status: number, error: string) => NextResponse.json({ error }, { status });
 
 export async function POST(request: Request) {
+  if (!request.headers.get("content-type")?.toLowerCase().startsWith("application/json")) {
+    return failure(415, "invalid_format");
+  }
+  const body = await request.json().catch(() => null);
+  if (!body || typeof body.message !== "string" ||
+      (body.name != null && typeof body.name !== "string") ||
+      (body.email != null && typeof body.email !== "string") || body.website) {
+    return failure(400, "invalid_form");
+  }
+  const name = body.name?.trim() || "";
+  const email = body.email?.trim() || "";
+  const message = body.message.trim();
+  if (!message || message.length > 5000 || name.length > 100 || /[\r\n]/.test(name) ||
+      (email && !validEmail(email))) return failure(400, "invalid_form");
+
+  if (!validEmail(endpoint) && !/^[a-z0-9_-]{16,128}$/i.test(endpoint)) {
+    return failure(503, "not_configured");
+  }
   try {
-    const { message, email, name } = await request.json();
-
-    if (!message || !String(message).trim()) {
-      return NextResponse.json(
-        { error: 'Scrivi un messaggio prima di inviare.' },
-        { status: 400 }
-      );
+    const url = new URL("/support", APP_URL);
+    const response = await fetch("https://formsubmit.co/ajax/" + endpoint, {
+      method: "POST",
+      redirect: "error",
+      signal: AbortSignal.timeout(15000),
+      headers: {
+        "Content-Type": "application/json",
+        Accept: "application/json",
+        Origin: url.origin,
+        Referer: url.href,
+      },
+      body: JSON.stringify({
+        ...(name && { name }),
+        ...(email && { email }),
+        message,
+        _subject: "Taskly - richiesta di assistenza",
+        _url: url.href,
+      }),
+    });
+    const data = await response.json().catch(() => null);
+    if (/activat|confirm your email/i.test(String(data?.message || ""))) {
+      return failure(503, "activation_required");
     }
-
-    const nomePulito = name ? String(name).trim().slice(0, 100) : '';
-    const emailPulita = email ? String(email).trim().toLowerCase().slice(0, 254) : '';
-    const messaggioPulito = String(message).trim().slice(0, 5000);
-
-    if (!resend || !SUPPORT_EMAIL) {
-      console.error('Support form: RESEND_API_KEY o SUPPORT_EMAIL mancanti');
-      return NextResponse.json(
-        { error: 'Invio non configurato sul server.' },
-        { status: 503 }
-      );
+    if (!response.ok || !(data?.success === true || data?.success === "true")) {
+      return failure(response.status === 429 ? 429 : 502, "delivery_failed");
     }
-
-    if (emailPulita) {
-      const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-      if (!emailRegex.test(emailPulita)) {
-        return NextResponse.json(
-          { error: 'Email non valida.' },
-          { status: 400 }
-        );
-      }
-    }
-
-    try {
-      const { error: sendError } = await resend.emails.send({
-        from: RESEND_FROM,
-        to: SUPPORT_EMAIL,
-        ...(emailPulita ? { replyTo: emailPulita } : {}),
-        subject: `Nuovo feedback${nomePulito ? ` da ${nomePulito.replace(/[\r\n]+/g, ' ')}` : ''}`,
-        html: `
-          <h2>Nuovo feedback</h2>
-          <p><strong>Nome:</strong> ${escapeHtml(nomePulito) || 'Anonimo'}</p>
-          <p><strong>Email:</strong> ${escapeHtml(emailPulita) || 'non fornita'}</p>
-          <p><strong>Messaggio:</strong></p>
-          <p>${escapeHtml(messaggioPulito)}</p>
-        `,
-      });
-      // L'SDK restituisce l'errore invece di lanciarlo: senza questo controllo
-      // un invio rifiutato da Resend risultava riuscito.
-      if (sendError) throw new Error(sendError.message);
-    } catch (emailError) {
-      console.error('Support delivery failed');
-      return NextResponse.json(
-        { error: 'Errore invio email.' },
-        { status: 500 }
-      );
-    }
-
     return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error('Supporto error:', error);
-    return NextResponse.json(
-      { error: 'Errore del server.' },
-      { status: 500 }
-    );
+  } catch {
+    return failure(502, "delivery_failed");
   }
 }

@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { getAuthUser } from "./auth";
-import { getProfile, updateProfileSubscription } from "./db";
+import { getSupabase } from "./supabase";
 import { getPlan } from "@/lib/plans";
 
 /**
@@ -22,37 +22,52 @@ export interface QuotaResult {
   allowed: boolean;
   /** Messaggi rimasti oggi (null = illimitati o sconosciuti). */
   remaining: number | null;
-  message?: string;
+  refund?: () => Promise<void>;
 }
 
 function todayKey(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
+// Aggiornamento condizionale per non sovrascrivere cambi di piano o richieste concorrenti.
+async function changeQuota(id: string, date: string, delta: 1 | -1): Promise<QuotaResult> {
+  const db = getSupabase();
+  for (let attempt = 0; attempt < 4; attempt++) {
+    const { data, error } = await db.from("profiles").select("subscription").eq("id", id).single();
+    if (error || !data) throw new Error("quota_read");
+    const current = data.subscription;
+    const plan = getPlan(current);
+    const limit = plan.id === "starter" ? FREE_LIMIT : plan.dailyAiMessages;
+    if (limit === null) return { allowed: true, remaining: null };
+    const stored = current.aiQuota;
+    const count = stored?.date === date ? Number(stored.count) || 0 : 0;
+    if (delta > 0 && count >= limit) return { allowed: false, remaining: 0 };
+    if (delta < 0 && !count) return { allowed: true, remaining: null };
+    const next = count + delta;
+    const write = await db.from("profiles")
+      .update({ subscription: { ...current, aiQuota: { date, count: next } } })
+      .eq("id", id).eq("subscription", JSON.stringify(current)).select("id").maybeSingle();
+    if (write.error) throw new Error("quota_write");
+    if (write.data) return { allowed: true, remaining: limit - next };
+  }
+  throw new Error("quota_busy");
+}
+
 export async function checkAiQuota(request: NextRequest): Promise<QuotaResult> {
   const user = getAuthUser(request);
   if (!user) return { allowed: false, remaining: 0 };
+  const date = todayKey();
   try {
-    const profile = await getProfile(user.id);
-    const plan = getPlan((profile as any)?.subscription || {});
-    // null = illimitati (piani a pagamento)
-    if (plan.dailyAiMessages === null) {
-      return { allowed: true, remaining: null };
-    }
-    // Lo Starter segue l'env AI_DAILY_LIMIT_FREE (default 5).
-    const limit = plan.id === "starter" ? FREE_LIMIT : plan.dailyAiMessages;
-    const today = todayKey();
-    const stored = ((profile as any)?.subscription as any)?.aiQuota;
-    const count =
-      stored && stored.date === today ? Number(stored.count) || 0 : 0;
-    if (count >= limit) {
-      return { allowed: false, remaining: 0 };
-    }
-    const next = count + 1;
-    await updateProfileSubscription(user.id, {
-      aiQuota: { date: today, count: next },
-    });
-    return { allowed: true, remaining: limit - next };
+    const quota = await changeQuota(user.id, date, 1);
+    if (!quota.allowed || quota.remaining === null) return quota;
+    let refunded = false;
+    quota.refund = async () => {
+      if (refunded) return;
+      refunded = true;
+      try { await changeQuota(user.id, date, -1); }
+      catch { console.warn("AI quota refund unavailable"); }
+    };
+    return quota;
   } catch {
     return { allowed: true, remaining: null };
   }

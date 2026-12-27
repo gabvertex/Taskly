@@ -38,7 +38,7 @@ function pruneMemory(now: number) {
   }
 }
 
-async function checkMemory(key: string): Promise<NextResponse | null> {
+async function checkMemory(key: string, limit: number): Promise<NextResponse | null> {
   const now = Date.now();
   pruneMemory(now);
   const entry = memory.get(key);
@@ -47,14 +47,14 @@ async function checkMemory(key: string): Promise<NextResponse | null> {
     return null;
   }
   entry.count += 1;
-  if (entry.count > MAX_REQUESTS) return limitedResponse();
+  if (entry.count > limit) return limitedResponse();
   return null;
 }
 
 // ---------------------------------------------------------------------------
 // Upstash Redis REST (fixed window). No extra dependency — plain fetch calls.
 // ---------------------------------------------------------------------------
-async function checkUpstash(key: string): Promise<NextResponse | null> {
+async function checkUpstash(key: string, limit: number): Promise<NextResponse | null> {
   const url = process.env.UPSTASH_REDIS_REST_URL!;
   const token = process.env.UPSTASH_REDIS_REST_TOKEN!;
   const windowSec = Math.max(1, Math.floor(WINDOW_MS / 1000));
@@ -77,7 +77,7 @@ async function checkUpstash(key: string): Promise<NextResponse | null> {
     // Upstash pipeline risponde [{ result }, ...], non numeri nudi.
     const [first] = (await res.json()) as Array<{ result?: unknown }>;
     const count = first?.result;
-    if (typeof count === "number" && count > MAX_REQUESTS) {
+    if (typeof count === "number" && count > limit) {
       return limitedResponse();
     }
     return null;
@@ -102,12 +102,14 @@ export async function checkRateLimit(
     process.env.RATE_LIMIT_DISABLED === "true";
   if (disabled) return null;
 
-  const key = getClientIp(request);
+  const support = request.method === "POST" && request.nextUrl.pathname.replace(/\/$/, "") === "/api/support";
+  const key = (support ? "support:" : "") + getClientIp(request);
+  const limit = support ? Math.min(MAX_REQUESTS, 5) : MAX_REQUESTS;
   if (
     process.env.UPSTASH_REDIS_REST_URL &&
     process.env.UPSTASH_REDIS_REST_TOKEN
   ) {
-    return checkUpstash(key);
+    return checkUpstash(key, limit);
   }
-  return checkMemory(key);
+  return checkMemory(key, limit);
 }

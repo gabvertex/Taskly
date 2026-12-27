@@ -19,7 +19,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json({ error: "invalid_input" }, { status: 400 });
   }
   if (!process.env.XKIRO_API_KEY) return NextResponse.json({ error: "unavailable" }, { status: 503 });
-  if (!(await checkAiQuota(request)).allowed) return NextResponse.json({ error: "quota" }, { status: 429 });
+  const quota = await checkAiQuota(request);
+  if (!quota.allowed) return NextResponse.json({ error: "quota" }, { status: 429 });
   try {
     const reply = await xkiroChat([
       { role: "system", content: [
@@ -33,6 +34,7 @@ export async function POST(request: NextRequest) {
     ], { temperature: 0.1, maxTokens: 1800, timeoutMs: 30000 });
     return NextResponse.json(parsePlan(reply, day, tasks.length));
   } catch {
+    await quota.refund?.();
     return NextResponse.json({ error: "plan_unavailable" }, { status: 502 });
   }
 }

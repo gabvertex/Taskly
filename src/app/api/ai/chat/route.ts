@@ -123,6 +123,7 @@ export async function POST(request: NextRequest) {
   } catch (err: any) {
     // Niente risposte preimpostate: se xKiro fallisce, il client mostra
     // l'errore reale invece di un fallback finto.
+    await quota.refund?.();
     console.error("AI chat provider unavailable");
     const missingKey = err?.message?.includes("Missing XKIRO_API_KEY");
     const status = missingKey ? 500 : 502;

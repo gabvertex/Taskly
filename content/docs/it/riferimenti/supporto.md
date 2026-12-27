@@ -6,10 +6,10 @@ order: 10
 route: "/support"
 tags: ["supporto", "assistenza", "contatto"]
 status: "stable"
-updated: "2026-10-05"
+updated: "2026-12-27"
 ---
 
-La pagina **Supporto** contiene un modulo che invia la richiesta al servizio Taskly. Il messaggio è obbligatorio; nome ed email sono facoltativi nel modulo.
+La pagina **Supporto** usa FormSubmit per inoltrare il messaggio a Taskly. Il nome è facoltativo. Aggiungi un indirizzo email se desideri una risposta. Evita password e dati sensibili.
 
 ## Inviare una richiesta
 
@@ -19,8 +19,8 @@ La pagina **Supporto** contiene un modulo che invia la richiesta al servizio Tas
 4. Seleziona **Invia** e attendi l'esito.
 5. Se l'invio riesce, la pagina mostra la conferma e permette di inviare un'altra richiesta.
 
-Se si verifica un errore, la pagina mostra **Errore nell'invio. Riprova più tardi.** Controlla la connessione e riprova.
+In caso di errore il messaggio resta nel modulo. Se il servizio non è raggiungibile, puoi scrivere all’indirizzo indicato sotto il messaggio di errore. Se hai raggiunto il limite di invii, attendi prima di riprovare.
 
 :::callout note
-La pagina usa il servizio `/api/support`; l'indirizzo di risposta e i tempi di gestione non sono indicati nel modulo. Per contatti legali, l'informativa privacy mostra un indirizzo email di contatto.
+La conferma indica che il servizio ha accettato la richiesta. I tempi di risposta possono variare.
 :::

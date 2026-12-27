@@ -7,25 +7,31 @@ export default function SupportForm() {
   const [message, setMessage] = useState("");
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
+  const [problem, setProblem] = useState("auth.supportError");
   const [status, setStatus] = useState<"idle" | "sending" | "success" | "error">("idle");
 
-  const handleSend = async (e: React.FormEvent) => {
+  const handleSend = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
+    if (status === "sending") return;
+    setProblem("auth.supportError");
     setStatus("sending");
 
     try {
       const res = await fetch("/api/support", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ message, email, name }),
+        body: JSON.stringify({ message, email, name, website: new FormData(e.currentTarget).get("website") }),
       });
 
-      if (res.ok) {
+      const result = await res.json().catch(() => null);
+      if (res.ok && result?.success === true) {
         setStatus("success");
         setMessage("");
         setEmail("");
         setName("");
       } else {
+        if (result?.error === "invalid_form") setProblem("auth.supportInvalid");
+        if (res.status === 429) setProblem("auth.supportLimit");
         setStatus("error");
       }
     } catch {
@@ -35,7 +41,7 @@ export default function SupportForm() {
 
   if (status === "success") {
     return (
-      <div className="text-center py-8">
+      <div role="status" className="text-center py-8">
         <div className="inline-flex items-center justify-center w-16 h-16 rounded-full bg-green-100 text-green-600 mb-4">
           <svg className="w-8 h-8" fill="none" stroke="currentColor" viewBox="0 0 24 24">
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
@@ -53,11 +59,14 @@ export default function SupportForm() {
 
   return (
     <form onSubmit={handleSend} className="space-y-4">
+      <input type="text" name="website" tabIndex={-1} autoComplete="off" hidden aria-hidden="true" />
+      <p className="text-sm text-gray-500 dark:text-gray-400">{t("auth.supportPrivacy")}</p>
       <div>
         <label className="block">
           <span className="text-sm font-medium text-gray-700 dark:text-gray-300">{t("auth.supportNameLabel")}</span>
           <input
             type="text"
+            maxLength={100} disabled={status === "sending"}
             value={name}
             onChange={(e) => setName(e.target.value)}
             className="mt-1 block w-full rounded-lg border border-gray-200 dark:border-gray-700 p-3 text-sm bg-white dark:bg-zinc-900 text-gray-900 dark:text-gray-100"
@@ -71,6 +80,7 @@ export default function SupportForm() {
           <span className="text-sm font-medium text-gray-700 dark:text-gray-300">{t("auth.supportEmailLabel")}</span>
           <input
             type="email"
+            maxLength={254} disabled={status === "sending"}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             className="mt-1 block w-full rounded-lg border border-gray-200 dark:border-gray-700 p-3 text-sm bg-white dark:bg-zinc-900 text-gray-900 dark:text-gray-100"
@@ -83,6 +93,7 @@ export default function SupportForm() {
         <label className="block">
           <span className="text-sm font-medium text-gray-700 dark:text-gray-300">{t("auth.supportMessageLabel")}</span>
           <textarea
+            maxLength={5000} disabled={status === "sending"}
             value={message}
             onChange={(e) => setMessage(e.target.value)}
             className="mt-1 block w-full rounded-lg border border-gray-200 dark:border-gray-700 p-3 text-sm bg-white dark:bg-zinc-900 text-gray-900 dark:text-gray-100"
@@ -94,8 +105,9 @@ export default function SupportForm() {
       </div>
 
       {status === "error" && (
-        <p className="text-sm text-red-500">
-          Errore nell&apos;invio. Riprova più tardi.
+        <p role="alert" className="text-sm text-red-500">
+          {t(problem)}
+          {problem === "auth.supportError" && <a className="block break-all underline" href="mailto:gabriele.forestieri0912@gmail.com">gabriele.forestieri0912@gmail.com</a>}
         </p>
       )}
 

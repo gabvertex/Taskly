@@ -24,10 +24,9 @@ La modalità si sceglie con `"remoteApi"` in `desktop/appconfig.json`
 
 ## Verifica post-push (deployment online)
 
-Da eseguire DOPO ogni nuovo commit/push. Stato attuale (2026-10-25):
-**tutti i passi 0–2 già verificati e passati** (health 200, start 200 con
-url Google, negative 400, exchange FAKE → 401). Comandi per ri-verifica
-(`node` inline, niente segreti in gioco):
+Il 27 dicembre 2026 l’endpoint iniziale ha risposto 200, ma Google ha bloccato l’accesso con `redirect_uri_mismatch`. Nella console Google Cloud aprire il client OAuth associato al `GOOGLE_CLIENT_ID` di produzione e aggiungere fra gli URI di reindirizzamento autorizzati `http://127.0.0.1:5000/api/auth/google/callback`. Ripetere la prova fino al rientro nell’app. [Guida Google](https://developers.google.com/identity/protocols/oauth2/web-server).
+
+Dopo ogni pubblicazione eseguire i controlli seguenti.
 
 ```powershell
 # 0. Il deployment risponde
@@ -35,7 +34,7 @@ node -e "fetch('https://taskly-productivity.vercel.app/api/health').then(r=>r.te
 # atteso: 200 {"status":"ok"}  (se 402: deployment ancora disattivato)
 
 # 1. Endpoint desktop/start: costruzione URL Google (GET, senza segreti)
-node -e "fetch('https://taskly-productivity.vercel.app/api/auth/desktop/start?state=1234567890abcdef123456&redirect_uri='+encodeURIComponent('http://127.0.0.1:5000/api/auth/google/callback')).then(r=>r.text().then(t=>console.log('start:',r.status,t.slice(0,220))))"
+node -e "fetch('https://taskly-productivity.vercel.app/api/auth/desktop/start?state=1234567890abcdef123456&redirect_uri='+encodeURIComponent('http://127.0.0.1:5000/api/auth/google/callback')).then(r=>r.json().then(t=>console.log('start:',r.status,t.url && new URL(t.url).origin)))"
 # atteso: 200 e un url https://accounts.google.com/...client_id=...&redirect_uri=http%3A%2F%2F127.0.0.1%3A5000...
 
 # 1b. Negative test: redirect_uri NON loopback deve rifiutare (400)
@@ -96,7 +95,7 @@ XKIRO_CHAT_MODEL=
 ```
 
 Opzionali: `STRIPE_SECRET_KEY`/`STRIPE_WEBHOOK_SECRET` (billing),
-`RESEND_API_KEY` + `SUPPORT_EMAIL` (support via email), `APP_URL`.
+`SUPPORT_EMAIL` oppure `FORMSUBMIT_TOKEN` (FormSubmit, sul server), `APP_URL`.
 Poi riavviare l'app.
 
 ⚠️ In quella modalità chi riceve il `.env` riceve la

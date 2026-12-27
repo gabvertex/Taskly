@@ -218,3 +218,97 @@ process.env.NEXT_PUBLIC_ENABLE_CHECKOUT = "false";
 const checkout = await import("../src/app/api/billing/checkout/route");
 assert.equal((await checkout.POST(request("billing/checkout", "POST", {planId:"pro_yearly"}))).status,503);
 console.log("OK scrittura condizionale e blocco checkout della beta");
+
+process.env.FORMSUBMIT_TOKEN = "test-endpoint-0001";
+const { POST: support } = await import("../src/app/api/support/route");
+const formRequest = (data: object) => request("support", "POST", data, {"Content-Type":"application/json"});
+const form = { name:" QA ", email:"qa@example.invalid", message:" Test ", _cc:"ignored@example.invalid" };
+let deliveries = 0;
+let reply = () => Response.json({ success: "true" });
+globalThis.fetch = async (input, init) => {
+  deliveries++;
+  assert.equal(String(input), "https://formsubmit.co/ajax/test-endpoint-0001");
+  assert.equal(init?.method, "POST");
+  const payload = JSON.parse(String(init?.body));
+  assert.deepEqual(Object.keys(payload).sort(), ["_subject","_url","email","message","name"]);
+  assert.equal(payload.message, "Test");
+  assert.equal(payload.email, form.email);
+  assert.equal(new URL(payload._url).pathname, "/support");
+  return reply();
+};
+assert.equal((await support(request("support", "POST", form))).status, 415);
+for (const fields of [{message:" "}, {website:"spam"}, {name:"a\nb"}, {email:"@invalid"}, {message:"x".repeat(5001)}]) {
+  assert.equal((await support(formRequest({...form, ...fields}))).status, 400);
+}
+assert.equal(deliveries, 0);
+assert.deepEqual(await (await support(formRequest(form))).json(), { success:true });
+reply = () => Response.json({success:"false", message:"Please activate your form"});
+assert.equal((await support(formRequest(form))).status, 503);
+reply = () => Response.json({success:"false"});
+assert.equal((await support(formRequest(form))).status, 502);
+reply = () => new Response("bad gateway");
+assert.equal((await support(formRequest(form))).status, 502);
+reply = () => new Response("", {status:429});
+assert.equal((await support(formRequest(form))).status, 429);
+delete process.env.UPSTASH_REDIS_REST_URL;
+delete process.env.RATE_LIMIT_DISABLED;
+const {checkRateLimit} = await import("../src/lib/server/rateLimit");
+for (let i=0; i<5; i++) assert.equal(await checkRateLimit(formRequest(form)),null);
+assert.equal((await checkRateLimit(formRequest(form)))?.status,429);
+assert.equal(await checkRateLimit(request("user/data","GET",undefined)),null);
+console.log("OK supporto, validazione, attivazione, conferma e limite separato");
+
+process.env.XKIRO_API_KEY = "local-test-only";
+process.env.AI_DAILY_LIMIT_FREE = "1";
+const {POST: planRoute} = await import("../src/app/api/ai/plan/route");
+let providerStatus = 401;
+let subscription: Record<string, any> = {status:"inactive"};
+let changedPlan = false;
+globalThis.fetch = async (input, init) => {
+  const url = new URL(String(input));
+  if (url.pathname.endsWith("/chat/completions")) {
+    return Response.json({choices:[{message:{content:JSON.stringify({summary:"QA",tasks:[]})}}]}, {status:providerStatus});
+  }
+  assert.ok(url.pathname.endsWith("/profiles"));
+  assert.equal(url.searchParams.get("id"),"eq.owner");
+  if (init?.method === "PATCH") {
+    assert.equal(url.searchParams.get("subscription"),"eq."+JSON.stringify(subscription));
+    if (!changedPlan) {
+      changedPlan = true;
+      subscription = {...subscription, marker:"keep"};
+      return Response.json([]);
+    }
+    subscription = JSON.parse(String(init.body)).subscription;
+    return Response.json([{id:"owner"}]);
+  }
+  return Response.json({subscription});
+};
+const ask = () => planRoute(request("ai/plan","POST",{day:"2026-12-27",mode:"extract",text:"QA"}));
+assert.equal((await ask()).status,502);
+assert.equal(subscription.aiQuota.count,0);
+assert.equal(subscription.marker,"keep");
+providerStatus = 200;
+assert.equal((await ask()).status,200);
+assert.equal(subscription.aiQuota.count,1);
+assert.equal((await ask()).status,429);
+console.log("OK credito AI restituito su errore e limite dopo il successo");
+
+const meetings = await import("../src/app/api/meetings/route");
+let storedMeeting;
+globalThis.fetch = async (input, init) => {
+  const url = new URL(String(input));
+  assert.ok(url.pathname.endsWith("/meetings"));
+  if (init?.method === "POST") {
+    storedMeeting = JSON.parse(String(init.body));
+    return Response.json([{...storedMeeting, id:"meeting"}]);
+  }
+  return Response.json(url.searchParams.get("user_id")==="eq.owner" ? [storedMeeting] : []);
+};
+const saved = await meetings.POST(request("meetings","POST",{title:"QA",transcript:"test",summary:"QA",user_id:"other"}));
+assert.equal(saved.status,200);
+assert.equal(storedMeeting.user_id,"owner");
+assert.equal((await (await meetings.GET(request("meetings","GET",undefined))).json()).meetings[0].summary,"QA");
+const otherToken = jwt.sign({sub:"other"},process.env.SUPABASE_JWT_SECRET,{expiresIn:"1m"});
+const otherMeetings = await meetings.GET(request("meetings","GET",undefined,{Authorization:"Bearer "+otherToken}));
+assert.deepEqual((await otherMeetings.json()).meetings,[]);
+console.log("OK riunioni, salvataggio e lettura per proprietario");

@@ -136,6 +136,27 @@ function Plan({ tasks, update, pages, day }: Props & { pages: any[]; day: string
   const sources = pages.filter(p => !p.deleted && !p.locked && Array.isArray(p.data?.blocks) &&
     !p.data.blocks.some(b => String(b?.content || "").startsWith("E2EE_")) && p.data.blocks.some(b => typeof b?.content === "string" && b.content.trim()));
   const overdue = candidates.filter(t => t.deadline && t.deadline < day);
+  function scheduleLocally(list: FeedTask[]) {
+    setNotice("");
+    setSummary(en ? "Local schedule, up to three tasks per day." : "Piano locale, fino a tre attività al giorno.");
+    setItems(list.map((t, i) => ({
+      title: t.title, id: t.id, original: t.deadline,
+      date: dayOffset(day, Math.floor(i / 3)), selected: true,
+    })));
+  }
+  function splitNotes() {
+    setNotice("");
+    const lines = notes.split(/\r?\n/).map(s => s.trim().replace(/^(?:[-*•]|\d+[.)])\s+/, "")).filter(Boolean);
+    setSummary(en ? "One task per line, up to 20 lines. Select the tasks to add." : "Un’attività per riga, fino a 20 righe. Seleziona quelle da aggiungere.");
+    setItems(lines.slice(0, 20).map(line => {
+      const parsed = parseNaturalDate(line);
+      return { title: parsed.title || line, date: parsed.deadline || day, selected: false };
+    }));
+  }
+  function editNotes(value: string) {
+    setNotes(value);
+    setItems([]); setSummary(""); setNotice("");
+  }
   async function suggest() {
     setBusy(true);
     setItems([]);
@@ -172,34 +193,40 @@ function Plan({ tasks, update, pages, day }: Props & { pages: any[]; day: string
       const change = changes.get(t.id);
       return change ? { ...t, deadline: change.date } : t;
     })]);
-    setItems([]); setNotes(""); setNotice(en ? "Plan applied." : "Piano applicato.");
+    setItems([]); setSummary(""); setNotice(en ? "Plan applied." : "Piano applicato.");
   }
   return <details open={meeting ? true : undefined} className="rounded-2xl border border-cyan-200 dark:border-cyan-900 p-4 bg-cyan-50/40 dark:bg-cyan-950/20">
     <summary className="cursor-pointer font-semibold text-sm text-cyan-800 dark:text-cyan-300"><Sparkles size={16} className="inline mr-2"/>{en ? "Plan with AI" : "Pianifica con l’AI"}</summary>
     <div className="grid gap-3 mt-4">
-      <select className={field + " w-full"} aria-label={en ? "Source" : "Origine"} value="" onChange={e => {
+      <select disabled={busy} className={field + " w-full"} aria-label={en ? "Source" : "Origine"} value="" onChange={e => {
         const page = sources.find(p => String(p.id) === e.target.value);
-        if (page) setNotes(page.data.blocks.map(b => b?.content || "").join("\n").slice(0,12000));
+        if (page) editNotes(page.data.blocks.map(b => b?.content || "").join("\n").slice(0,12000));
       }}><option value="">{en ? "Use a note…" : "Usa una nota…"}</option>
         {sources.map(page => <option key={page.id} value={page.id}>{page.label}</option>)}</select>
-      <textarea className={field} rows={4} value={notes} onChange={e => setNotes(e.target.value)} maxLength={12000}
+      <textarea className={field} rows={4} value={notes} disabled={busy} onChange={e => editNotes(e.target.value)} maxLength={12000}
         placeholder={en ? "Paste notes or a meeting transcript. Leave blank to plan your tasks." : "Incolla appunti o la trascrizione di una riunione. Lascia vuoto per pianificare le attività."}/>
       <p className="text-xs text-gray-600 dark:text-gray-400">{notes.trim()
-        ? (en ? "The text above will be sent to the AI provider." : "Il testo qui sopra sarà inviato al servizio AI.")
-        : (en ? "AI will receive titles, priorities and dates of open tasks" : "L’AI riceverà titoli, priorità e date delle attività aperte") + " (" + candidates.length + ")"}</p>
+        ? (en ? "Only AI extraction sends this text to the provider." : "Solo l’estrazione con AI invia questo testo al servizio esterno.")
+        : (en ? "An AI plan shares task titles, priorities and dates" : "Il piano con AI invia titoli, priorità e date delle attività aperte") + " (" + candidates.length + ")"}</p>
       <div className="flex flex-wrap gap-2">
-        <button className={primary} onClick={suggest} disabled={busy || (!notes.trim() && !candidates.length)}>{busy ? "…" : notes.trim() ? (en ? "Summarize and extract tasks" : "Riassumi ed estrai attività") : (en ? "Suggest a plan" : "Proponi un piano")}</button>
-        {!!overdue.length && <button disabled={busy} className={button} onClick={() => {
-          setNotice(""); setSummary(en ? "Local schedule, three tasks per day." : "Ripianificazione locale, tre attività al giorno.");
-          setItems(overdue.map((t,i) => ({ title: t.title, id: t.id, original: t.deadline, date: dayOffset(day, Math.floor(i/3)), selected: true })));
-        }}>{en ? "Reschedule overdue" : "Ripianifica scadute"}</button>}
+        <button className={primary} onClick={suggest} disabled={busy || (!notes.trim() && !candidates.length)}>{busy ? "…" : notes.trim() ? (en ? "Summarize and extract with AI" : "Riassumi ed estrai con AI") : (en ? "Suggest an AI plan" : "Proponi con AI")}</button>
+        {notes.trim() ? <button disabled={busy} className={button} onClick={splitNotes}>
+          {en ? "Split by line without AI" : "Dividi per riga senza AI"}
+        </button> : <>
+          {!!candidates.length && <button disabled={busy} className={button} onClick={() => scheduleLocally(candidates)}>
+            {en ? "Plan without AI" : "Pianifica senza AI"}
+          </button>}
+          {!!overdue.length && overdue.length < candidates.length && <button disabled={busy} className={button} onClick={() => scheduleLocally(overdue)}>
+            {en ? "Reschedule overdue" : "Ripianifica scadute"}
+          </button>}
+        </>}
       </div>
       {summary && <p className="whitespace-pre-wrap text-sm">{summary}</p>}
       {items.map((p,i) => {
         const edit = (patch: Partial<Proposal>) => setItems(prev => prev.map((v,j) => i === j ? { ...v, ...patch } : v));
         return <div key={i} className="flex flex-wrap gap-2 items-center">
           <input type="checkbox" checked={p.selected} onChange={() => edit({ selected: !p.selected })} aria-label={p.title}/>
-          {p.id ? <span className="text-sm flex-1 break-words">{p.title} · {p.original}</span> : <input className={field + " flex-1"} aria-label={en ? "Title" : "Titolo"} value={p.title} onChange={e => edit({ title: e.target.value })}/>}
+          {p.id ? <span className="text-sm flex-1 break-words">{p.title}{p.original && " · " + p.original}</span> : <input className={field + " flex-1"} aria-label={en ? "Title" : "Titolo"} value={p.title} onChange={e => edit({ title: e.target.value })}/>}
           <input type="date" className={field} aria-label={en ? "Due date" : "Scadenza"} value={p.date} onChange={e => edit({ date: e.target.value })}/>
         </div>;
       })}

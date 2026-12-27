@@ -167,10 +167,10 @@
     plan_member_limit); `getPlan` ignora piani con status Stripe diverso da
     active/trialing/past_due; /api/ai/chat solo loggati (401
     AI_LOGIN_REQUIRED); analytics solo pageview/error max 10 e rimosso
-    /stats/recent; support via RESEND_FROM/SUPPORT_EMAIL (503 se mancano,
-    l'SDK Resend RESTITUISCE l'errore, non lo lancia); privacy con Stripe,
-    Resend, xKiro, Slack/Zoom. APERTO: impostare RESEND_API_KEY e
-    SUPPORT_EMAIL su Vercel (utente).
+    /stats/recent. Supporto aggiornato il 27 dicembre 2026 con FormSubmit
+    via /api/support. Destinatario pubblico di Taskly predefinito, override
+    server con SUPPORT_EMAIL o FORMSUBMIT_TOKEN. Verificare sempre la consegna
+    in casella dopo l'attivazione del dominio.
     Chiusi il 2026-12-10 (2): ESLint a zero (vedi Bug risolti), landing a
     6 sezioni + OG image, funnel d'uso in `supabase/funnel.sql` (sola
     lettura: registrati -> pagina creata (>=2 pagine, l'onboarding ne crea

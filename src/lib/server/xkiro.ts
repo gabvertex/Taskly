@@ -56,8 +56,8 @@ export async function xkiroChat(
       signal: controller.signal,
     });
     if (!res.ok) {
-      const text = await res.text().catch(() => "");
-      throw new Error(`xKiro ${res.status}: ${text.slice(0, 300)}`);
+      // Il provider può includere dettagli della richiesta nella risposta di errore.
+      throw new Error(`xKiro ${res.status}`);
     }
     const json = (await res.json()) as ChatCompletionsResponse;
     const content = json?.choices?.[0]?.message?.content?.trim() || "";
