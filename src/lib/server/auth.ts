@@ -90,8 +90,7 @@ interface JwksGlobalHolder {
 }
 const globalHolder = globalThis as typeof globalThis & JwksGlobalHolder;
 
-let jwksInFlight: Promise<CachedJwks> | null = null;
-let jwksWarmupStarted = false;
+let lastRefresh = 0;
 
 function jwkToPublicKey(jwk: JsonWebKeyWithKid) {
   // createPublicKey accetta JWK sincronamente; i metadati non chiave
@@ -132,57 +131,28 @@ async function loadJwks(): Promise<CachedJwks> {
       }
     }
   }
+  if (!keys.size) throw new Error("No usable signing keys");
   return { fetchedAt: Date.now(), rawKeys: data.keys, keys };
 }
 
 function getJwksCache(): CachedJwks | null {
   const cached = globalHolder[JWKS_GLOBAL_KEY];
-  if (cached && Date.now() - cached.fetchedAt < JWKS_TTL_MS) {
-    return cached;
-  }
-  // Cache scaduta o assente: ricaric in background per le richieste successive
-  // (la verifica sincrona non può attendere il fetch in corso).
-  if (!jwksInFlight) {
-    jwksInFlight = loadJwks()
-      .then((loaded) => {
-        globalHolder[JWKS_GLOBAL_KEY] = loaded;
-        return loaded;
-      })
-      .finally(() => {
-        jwksInFlight = null;
-      });
-  }
-  // Scaduta ma presente: chiavi vecchie finché arriva il refresh (prima ogni
-  // ora una richiesta per istanza prendeva 401). Kid ruotato → verifyWithJwks
-  // azzera la cache e forza il refetch.
-  return cached ?? null;
+  return cached && Date.now() - cached.fetchedAt < JWKS_TTL_MS ? cached : null;
 }
 
-/**
- * Carica il JWKS e attende il completamento: chiamato da instrumentation.ts
- * all'avvio del server (register() completa prima che il server accetti
- * richieste), così anche la primissima richiesta di un'istanza fresca trova
- * la cache pronta. Errori non fatali: la verifica sincrona ricarica lazy.
- */
-export async function ensureJwksReady(): Promise<void> {
-  try {
-    // getJwksCache() avvia il fetch ma ritorna null a cache vuota: bisogna
-    // attendere la promise in volo, altrimenti il warmup non blocca nulla.
-    if (!getJwksCache() && jwksInFlight) await jwksInFlight;
-  } catch (e) {
-    console.warn(
-      "[auth] JWKS warmup fallito (la verifica farà lazy-fetch):",
-      e instanceof Error ? e.message : e,
-    );
-  }
-}
-
-// Warmup di primo avvio: il modulo viene importato al primo handle di una
-// route autenticata, così il cache è pronto per la richiesta successiva.
-function warmJwks() {
-  if (jwksWarmupStarted) return;
-  jwksWarmupStarted = true;
-  getJwksCache();
+// Condividi il caricamento fra le richieste. La verifica resta sincrona,
+// mentre instrumentation può aspettare davvero la prima risposta.
+let warming: Promise<void> | null = null;
+export function ensureJwksReady(force = false): Promise<void> {
+  if (warming) return warming;
+  if (!SUPABASE_URL || (!force && getJwksCache())) return Promise.resolve();
+  if (Date.now() - lastRefresh < 5000) return Promise.resolve();
+  lastRefresh = Date.now();
+  warming = loadJwks()
+    .then((loaded) => { globalHolder[JWKS_GLOBAL_KEY] = loaded; })
+    .catch(() => { console.warn("[auth] JWKS non disponibile"); })
+    .finally(() => { warming = null; });
+  return warming;
 }
 
 function decodeTokenHeader(token: string): { alg?: string; kid?: string } {
@@ -196,16 +166,16 @@ function verifyWithJwks(
   token: string,
   header: { alg?: string; kid?: string },
 ): JwtPayload | string {
-  let cache = getJwksCache();
+  // Durante il refresh continuano a funzionare le chiavi già disponibili.
+  const cache = globalHolder[JWKS_GLOBAL_KEY];
   if (!cache) throw new Error("JWKS cache not ready yet (cold start)");
 
-  let key = header.kid ? cache.keys.get(header.kid) : undefined;
+  const key = header.kid ? cache.keys.get(header.kid) : undefined;
   if (!key && header.kid) {
     // Possibile chiave ruotata su Supabase: cache inutilizzabile per questa
     // richiesta (la verifica è sincrona), ma ricarico in background così le
     // richieste successive usano il nuovo set.
-    globalHolder[JWKS_GLOBAL_KEY] = null;
-    warmJwks();
+    void ensureJwksReady(true);
   }
   if (!key) {
     throw new Error(`No JWKS key for kid ${header.kid ?? "(none)"}`);
@@ -225,7 +195,7 @@ function verifyWithJwks(
 export function verifyToken(token: string): JwtPayload | string {
   const header = decodeTokenHeader(token);
   if (header.alg && header.alg !== "HS256") {
-    warmJwks();
+    void ensureJwksReady();
     return verifyWithJwks(token, header);
   }
   return jwt.verify(token, getJwtSecret(), {
@@ -241,7 +211,6 @@ export function verifyToken(token: string): JwtPayload | string {
 export function getAuthUser(request: NextRequest): AuthUser | null {
   const token = getBearerToken(request);
   if (!token) return null;
-  warmJwks();
   try {
     const decoded = verifyToken(token);
     const payload =

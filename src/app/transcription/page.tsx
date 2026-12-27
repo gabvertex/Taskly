@@ -1,4 +1,5 @@
 "use client";
+import { localKey } from "../../lib/api";
 import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import {
@@ -241,10 +242,10 @@ export default function TranscriptionPage() {
 
     setIsSaving(true);
     try {
-      const stored = localStorage.getItem("meetings_data");
+      const stored = localStorage.getItem(localKey("meetings_data"));
       const currentMeetings = stored ? JSON.parse(stored) : [];
       localStorage.setItem(
-        "meetings_data",
+        localKey("meetings_data"),
         JSON.stringify([newMeeting, ...currentMeetings]),
       );
       try {

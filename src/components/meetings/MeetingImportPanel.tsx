@@ -1,4 +1,5 @@
 "use client";
+import { localKey } from "../../lib/api";
 import { useLanguage } from "../../lib/LanguageContext";
 import { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -119,10 +120,10 @@ export default function MeetingImportPanel({ onImported }: Props) {
       if (!res.ok) throw new Error(data.message || "Import fallito");
       // Mirror locale per ospiti / offline
       try {
-        const stored = localStorage.getItem("meetings_data");
+        const stored = localStorage.getItem(localKey("meetings_data"));
         const current = stored ? JSON.parse(stored) : [];
         localStorage.setItem(
-          "meetings_data",
+          localKey("meetings_data"),
           JSON.stringify([
             {
               id: data?.meeting?.id || `meet-${Date.now()}`,

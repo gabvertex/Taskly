@@ -1,3 +1,4 @@
+import { localKey } from "./api";
 export type TaskStatus = "todo" | "in_progress" | "done";
 export type TaskPriority = "low" | "medium" | "high" | "urgent";
 
@@ -278,7 +279,7 @@ export const TASK_PREFS_STORAGE_KEY = "taskly_mytasks_prefs";
 export function loadTasksFromStorage(): Task[] {
   if (typeof window === "undefined") return [];
   try {
-    const raw = localStorage.getItem(TASKS_STORAGE_KEY);
+    const raw = localStorage.getItem(localKey(TASKS_STORAGE_KEY));
     if (raw) {
       const parsed = JSON.parse(raw);
       if (Array.isArray(parsed) && parsed.length > 0) {
@@ -287,7 +288,7 @@ export function loadTasksFromStorage(): Task[] {
     }
 
     // Prova a recuperare dal vecchio key "tasks"
-    const legacyRaw = localStorage.getItem("tasks");
+    const legacyRaw = localStorage.getItem(localKey("tasks"));
     if (legacyRaw) {
       const legacyParsed = JSON.parse(legacyRaw);
       if (Array.isArray(legacyParsed) && legacyParsed.length > 0) {
@@ -316,7 +317,7 @@ export function loadTasksFromStorage(): Task[] {
           completedAt: item.completedAt,
           deleted: !!item.deleted,
         }));
-        saveTasksToStorage(normalized);
+
         return normalized;
       }
     }
@@ -333,9 +334,9 @@ export function loadTasksFromStorage(): Task[] {
 export function saveTasksToStorage(tasks: Task[]): void {
   if (typeof window === "undefined") return;
   try {
-    localStorage.setItem(TASKS_STORAGE_KEY, JSON.stringify(tasks));
+    localStorage.setItem(localKey(TASKS_STORAGE_KEY), JSON.stringify(tasks));
     // Sincronizza anche sul key legacy "tasks" per la compatibilità con Dashboard e Cestino
-    localStorage.setItem("tasks", JSON.stringify(tasks));
+    localStorage.setItem(localKey("tasks"), JSON.stringify(tasks));
     // Notifica ad altri componenti
     window.dispatchEvent(new CustomEvent("taskly-tasks-updated", { detail: tasks }));
   } catch (err) {

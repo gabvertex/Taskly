@@ -59,9 +59,14 @@
         "id": "aprire-la-fatturazione",
         "text": "Aprire la fatturazione",
         "depth": 2
+      },
+      {
+        "id": "scegliere-un-piano",
+        "text": "Scegliere un piano",
+        "depth": 2
       }
     ],
-    "searchText": "Piano e fatturazione Consulta il piano mostrato nelle impostazioni e apri il portale di fatturazione Stripe. piano abbonamento fatturazione Stripe Aprire la fatturazione La scheda Abbonamento & Fatturazione mostra il piano ricevuto dal servizio di sottoscrizione e permette di aprire il portale Stripe. Aprire la fatturazione 1. Vai a /settings?tab=billing. 2. Controlla il nome del piano mostrato nella scheda. 3. Seleziona Gestisci su Stripe per aprire il portale, quando la sessione di fatturazione è disponibile. 4. Seleziona Vedi Tabella Prezzi per aprire la sezione prezzi della landing page. Se il portale non è disponibile, la pagina mostra un messaggio di errore. Il codice dell'interfaccia espone i nomi Starter e Pro nella scheda; prezzi e condizioni possono cambiare e devono essere verificati nella schermata aggiornata prima di prendere decisioni di acquisto. :::callout note La dashboard può limitare il numero di pagine in base al piano, ma questa guida non riporta soglie o prezzi. Controlla la pagina del piano nell'app per le informazioni correnti. ::: {{DA VERIFICARE: operazioni disponibili nel portale Stripe (upgrade, downgrade, cancellazione, fatture e ricevute) e corrispondenza dei dettagli piano con la pagina pubblica dei prezzi.}}"
+    "searchText": "Piano e fatturazione Consulta il piano mostrato nelle impostazioni e apri il portale di fatturazione Stripe. piano abbonamento fatturazione Stripe Aprire la fatturazione Scegliere un piano La scheda Abbonamento & Fatturazione mostra il piano ricevuto dal servizio di sottoscrizione e permette di aprire il portale Stripe. Aprire la fatturazione 1. Vai a /settings?tab=billing. 2. Controlla il nome del piano mostrato nella scheda. 3. Seleziona Gestisci su Stripe per aprire il portale, quando la sessione di fatturazione è disponibile. 4. Seleziona Vedi Tabella Prezzi per aprire la sezione prezzi della landing page. Scegliere un piano Accedi prima di aprire il checkout. Per i piani annuali la scheda mostra sia il prezzo mensile equivalente sia il totale addebitato una volta all’anno. Verifica il riepilogo prima di confermare. Il pulsante del portale è disponibile per gli account collegati a Stripe. Se il piano non corrisponde al tuo pagamento, contatta il supporto."
   },
   {
     "title": "Documentazione Taskly",
@@ -205,7 +210,7 @@
       "registrazione"
     ],
     "status": "stable",
-    "updated": "2026-10-05",
+    "updated": "2026-12-27",
     "slug": "per-iniziare/accesso",
     "headings": [
       {
@@ -219,6 +224,11 @@
         "depth": 2
       },
       {
+        "id": "recuperare-la-password",
+        "text": "Recuperare la password",
+        "depth": 2
+      },
+      {
         "id": "creare-un-account",
         "text": "Creare un account",
         "depth": 2
@@ -229,7 +239,7 @@
         "depth": 2
       }
     ],
-    "searchText": "Creare un account e accedere Informazioni verificate nel progetto sulle route di registrazione e accesso a Taskly. account accesso registrazione Dove trovi accesso e registrazione Accedere a Taskly Creare un account Problemi comuni La pagina di accesso invia email e password al servizio di autenticazione. Se Google è configurato nell'app, puoi anche accedere con Google. Dove trovi accesso e registrazione Accesso: /login. Registrazione: /register. Accedere a Taskly :::steps 1. Apri /login. 2. Inserisci email e password e seleziona Accedi ; se l'opzione Google è disponibile, puoi completare l'accesso da lì. 3. Se la richiesta riesce, Taskly memorizza i token di sessione nel browser e apre la dashboard. ::: :::callout warning Il link Password dimenticata? nella schermata punta attualmente a e non avvia un flusso di recupero password. ::: Creare un account Per i passaggi dettagliati consulta Registrarsi. :::callout note La disponibilità del pulsante Google dipende dalla configurazione NEXT PUBLIC GOOGLE CLIENT ID; il server può inoltre richiedere la conferma dell'email. ::: Problemi comuni Se l'accesso fallisce, la schermata mostra il messaggio restituito dal servizio oppure un messaggio generico. Se viene richiesta la conferma dell'email, controlla la casella di posta. {{DA VERIFICARE: criteri password e conferma email variano con la configurazione server.}}"
+    "searchText": "Creare un account e accedere Informazioni verificate nel progetto sulle route di registrazione e accesso a Taskly. account accesso registrazione Dove trovi accesso e registrazione Accedere a Taskly Recuperare la password Creare un account Problemi comuni La pagina di accesso invia email e password al servizio di autenticazione. Se Google è configurato nell'app, puoi anche accedere con Google. Dove trovi accesso e registrazione Accesso: /login. Registrazione: /register. Accedere a Taskly :::steps 1. Apri /login. 2. Inserisci email e password e seleziona Accedi ; se l'opzione Google è disponibile, puoi completare l'accesso da lì. 3. Se la richiesta riesce, Taskly memorizza i token di sessione nel browser e apre la dashboard. ::: Recuperare la password 1. Apri Accedi e seleziona Dimenticata? . Su Windows usa la pagina che si apre nel browser. 2. Inserisci l'email e seleziona Invia link di recupero . 3. Apri il link ricevuto nello stesso browser utilizzato per la richiesta. 4. Scegli una nuova password di almeno otto caratteri, salvala e accedi di nuovo. Se il link è scaduto, richiedine uno nuovo e usa l'ultima email ricevuta. Creare un account Per i passaggi dettagliati consulta Registrarsi. :::callout note La disponibilità del pulsante Google dipende dalla configurazione NEXT PUBLIC GOOGLE CLIENT ID; il server può inoltre richiedere la conferma dell'email. ::: Problemi comuni Se l'accesso fallisce, la schermata mostra il messaggio restituito dal servizio oppure un messaggio generico. Se viene richiesta la conferma dell'email, controlla la casella di posta. {{DA VERIFICARE: criteri password e conferma email variano con la configurazione server.}}"
   },
   {
     "title": "Registrarsi",
@@ -243,7 +253,7 @@
       "Google"
     ],
     "status": "stable",
-    "updated": "2026-10-05",
+    "updated": "2026-12-27",
     "slug": "per-iniziare/registrazione",
     "headings": [
       {
@@ -267,7 +277,7 @@
         "depth": 2
       }
     ],
-    "searchText": "Registrarsi Crea un account Taskly con il modulo email oppure usa la registrazione Google quando è configurata. account registrazione Google Dove la trovi Creare l'account con email Registrazione Google Problemi comuni La pagina di registrazione richiede nome, email e password. Se Google è configurato per l'app, puoi anche usare il pulsante di registrazione Google. Dove la trovi Apri Registrati, raggiungibile anche dal link di registrazione nella pagina Accedi. Creare l'account con email :::steps :::step \"Apri il modulo\" Vai alla pagina Registrati e inserisci nome completo, indirizzo email e password. ::: :::step \"Invia la registrazione\" Seleziona Registrati e attendi il risultato. Durante l'invio il pulsante indica Registrazione in corso… . ::: :::step \"Segui la conferma\" Se la richiesta riesce, la pagina mostra il messaggio ricevuto dal server e dopo due secondi apre la pagina di accesso. ::: ::: Registrazione Google Quando il provider è disponibile nella schermata, seleziona l'opzione Google e completa il passaggio di autenticazione. Se il client Google non è configurato, la pagina mostra un avviso che segnala la mancata disponibilità dell'opzione. Risultato Cosa mostra l'app Invio completato Messaggio di successo e reindirizzamento alla pagina di accesso. Errore del server Messaggio restituito dal server oppure un messaggio generico di riprova. Errore Google Messaggio di errore per una registrazione Google annullata o non riuscita. Problemi comuni Se appare un errore, ricontrolla l'indirizzo email e riprova. Il modulo non mostra regole locali di complessità della password; eventuali criteri e la conferma email dipendono dal servizio di autenticazione. {{DA VERIFICARE: requisiti effettivi del server in produzione.}}"
+    "searchText": "Registrarsi Crea un account Taskly con il modulo email oppure usa la registrazione Google quando è configurata. account registrazione Google Dove la trovi Creare l'account con email Registrazione Google Problemi comuni La pagina di registrazione richiede nome, email e password. Se Google è configurato per l'app, puoi anche usare il pulsante di registrazione Google. Dove la trovi Apri Registrati, raggiungibile anche dal link di registrazione nella pagina Accedi. Creare l'account con email :::steps :::step \"Apri il modulo\" Vai alla pagina Registrati e inserisci nome completo, indirizzo email e password. ::: :::step \"Invia la registrazione\" Seleziona Registrati e attendi il risultato. Durante l'invio il pulsante indica Registrazione in corso… . ::: :::step \"Segui la conferma\" Se il tuo account è già attivo, si apre la dashboard. Se è richiesta la conferma, controlla la posta e conferma l’indirizzo prima di accedere. ::: ::: Registrazione Google Quando il provider è disponibile nella schermata, seleziona l'opzione Google e completa il passaggio di autenticazione. Se il client Google non è configurato, la pagina mostra un avviso che segnala la mancata disponibilità dell'opzione. Risultato Cosa mostra l'app Invio completato Messaggio di successo e reindirizzamento alla pagina di accesso. Errore del server Messaggio restituito dal server oppure un messaggio generico di riprova. Errore Google Messaggio di errore per una registrazione Google annullata o non riuscita. Problemi comuni Se appare un errore, ricontrolla l'indirizzo email e riprova. Il modulo non mostra regole locali di complessità della password; eventuali criteri e la conferma email dipendono dal servizio di autenticazione. {{DA VERIFICARE: requisiti effettivi del server in produzione.}}"
   },
   {
     "title": "Il primo accesso e la dashboard",
@@ -307,6 +317,62 @@
       }
     ],
     "searchText": "Il primo accesso e la dashboard Orientati nella dashboard e usa la guida Inizia da qui per configurare il tuo spazio. primo accesso dashboard onboarding sidebar Dove la trovi Seguire “Inizia da qui” Personalizzare la Home Guide correlate Dopo l'accesso, la dashboard è il punto di partenza per la Home, le attività e le pagine private. La guida Inizia da qui propone azioni pratiche e aggiorna l'avanzamento in base all'uso dell'app. Dove la trovi Apri /dashboard. La sidebar contiene ricerca veloce, accessi rapidi e sezione Privato . Seguire “Inizia da qui” La checklist può suggerire di creare una pagina o un task, completare un task, usare un template, creare una sottopagina, cercare o personalizzare la Home. L'ordine dei passaggi varia in base al caso d'uso scelto. 1. Leggi il passaggio evidenziato Prossimo . 2. Seleziona Vai sul passaggio per aprire l'azione corrispondente. 3. Completa l'azione nell'app: la guida aggiorna lo stato quando rileva l'attività. 4. Usa i controlli della guida per ridurla o nasconderla. :::callout note Quando i passaggi sono completati, la guida segnala il completamento e può scomparire dopo alcuni secondi. Puoi riaprirla solo se lo stato del tuo onboarding lo consente. {{DA VERIFICARE: modalità per riattivare una guida nascosta o completata.}} ::: Personalizzare la Home La Home include widget. In modalità modifica puoi cambiare la disposizione, la visibilità e applicare le configurazioni predefinite offerte dalla dashboard. La persistenza delle preferenze può dipendere dalle impostazioni locali del browser. :::callout warning {{DA VERIFICARE: inventariare i widget disponibili e i preset della Home in base allo stato corrente dell'app, prima di elencarli uno per uno.}} ::: Guide correlate Aggiungere e organizzare task Gestire pagine private e sottopagine Usare la ricerca veloce"
+  },
+  {
+    "title": "Usare Taskly sul computer e sul telefono",
+    "description": "Come aprire Taskly nel browser e verificare la disponibilità delle applicazioni.",
+    "section": "per-iniziare",
+    "order": 40,
+    "route": "/download",
+    "tags": [
+      "web",
+      "Windows",
+      "mobile"
+    ],
+    "status": "stable",
+    "updated": "2026-12-27",
+    "slug": "per-iniziare/download",
+    "headings": [
+      {
+        "id": "verificare-la-disponibilita",
+        "text": "Verificare la disponibilità",
+        "depth": 2
+      },
+      {
+        "id": "dati-locali",
+        "text": "Dati locali",
+        "depth": 2
+      }
+    ],
+    "searchText": "Usare Taskly sul computer e sul telefono Come aprire Taskly nel browser e verificare la disponibilità delle applicazioni. web Windows mobile Verificare la disponibilità Dati locali Puoi usare Taskly dal browser di un computer o di uno smartphone. Apri Registrati per creare un account o Accedi per tornare alla dashboard. Verificare la disponibilità Nella pagina delle applicazioni trovi i requisiti della versione Windows e lo stato delle app mobili. Se una versione è indicata come Prossimamente , usa il pulsante per provare la versione web. Dati locali Le pagine create come ospite e le attività della vista I miei task rimangono nel browser utilizzato. Prima di cancellare i dati del browser, crea una copia dalle impostazioni."
+  },
+  {
+    "title": "Indicatore audio su Windows",
+    "description": "Come interpretare il piccolo indicatore di ascolto e trascrizione nell’app desktop.",
+    "section": "per-iniziare",
+    "order": 50,
+    "route": "/badge",
+    "tags": [
+      "Windows",
+      "audio",
+      "trascrizione"
+    ],
+    "status": "stable",
+    "updated": "2026-12-27",
+    "slug": "per-iniziare/badge",
+    "headings": [
+      {
+        "id": "leggere-lo-stato",
+        "text": "Leggere lo stato",
+        "depth": 2
+      },
+      {
+        "id": "se-non-vedi-lindicatore",
+        "text": "Se non vedi l’indicatore",
+        "depth": 2
+      }
+    ],
+    "searchText": "Indicatore audio su Windows Come interpretare il piccolo indicatore di ascolto e trascrizione nell’app desktop. Windows audio trascrizione Leggere lo stato Se non vedi l’indicatore Nell’app desktop Taskly può mostrare un indicatore sopra la finestra principale durante l’ascolto, la trascrizione o la riproduzione audio. Leggere lo stato Il punto rosso indica che Taskly è in ascolto. Il simbolo di caricamento indica che la trascrizione è in corso. La spunta verde indica che la trascrizione è terminata. L’altoparlante segnala la riproduzione audio. Se non vedi l’indicatore Quando non ci sono attività audio l’indicatore scompare. Aprire /badge nel browser mostra una pagina vuota perché lo stato arriva dall’app desktop. Per la disponibilità della versione Windows consulta Applicazioni."
   },
   {
     "title": "Contattare il supporto",
@@ -575,7 +641,7 @@
         "depth": 2
       }
     ],
-    "searchText": "Scrivere e organizzare Note Usa blocchi, comandi rapidi, tag e versioni per organizzare il contenuto di una pagina Note. note blocchi editor versioni tag Modificare una nota Strumenti disponibili Pagina Note vuota Le pagine di tipo Note offrono un editor a blocchi. La route /notes apre una pagina Note esistente se la trova; se non ne esiste una, propone di tornare alla dashboard. Modificare una nota 1. Crea o apri una pagina di tipo Note . 2. Scrivi nel blocco. Digita / per aprire il menu dei blocchi. 3. Seleziona una tipologia: testo, titoli, checkbox, elenchi, toggle, calendario task, habit tracker, codice, video YouTube, file/documento o divisore. 4. Riordina o rimuovi blocchi usando i controlli del blocco. 5. Aggiungi tag dalla sezione tag della pagina. Strumenti disponibili I blocchi checkbox possono essere completati. I blocchi toggle possono contenere righe annidate. Puoi cambiare colore del testo per un blocco. Il menu dei comandi permette di creare anche pagine correlate (per esempio lista Task o Obiettivi). Per i riferimenti a pagine, digita [ e cerca una pagina esistente. Puoi usare Versioni per salvare uno snapshot manuale, ripristinare una versione o eliminarla. Pubblica memorizza un flag nei dati della pagina e registra un evento di attività; Copia link copia un URL interno /dashboard?page=…, non un link pubblico autonomo. :::callout warning Il codice esaminato non crea una route pubblica per la nota: il link copiato apre la dashboard e può richiedere l'accesso all'account. Non considerare il flag Pubblica come condivisione pubblica verificata. ::: :::callout note L'editor può cifrare i blocchi sul client con una password e richiede la stessa password per sbloccarli. Se la password viene dimenticata, il componente non espone un flusso di recupero; conserva la password in modo sicuro prima di attivare la cifratura. La cifratura riguarda i contenuti dei blocchi, non prova che metadati o altre copie siano cifrati. ::: Pagina Note vuota Se non hai ancora una pagina Note, apri la [dashboard e creane una dal selettore Privato ."
+    "searchText": "Scrivere e organizzare Note Usa blocchi, comandi rapidi, tag e versioni per organizzare il contenuto di una pagina Note. note blocchi editor versioni tag Modificare una nota Strumenti disponibili Pagina Note vuota Le pagine di tipo Note offrono un editor a blocchi. La route /notes apre una pagina Note esistente se la trova; se non ne esiste una, propone di tornare alla dashboard. Modificare una nota 1. Crea o apri una pagina di tipo Note . 2. Scrivi nel blocco. Digita / per aprire il menu dei blocchi. 3. Seleziona una tipologia: testo, titoli, checkbox, elenchi, toggle, calendario task, habit tracker, codice, video YouTube, file/documento o divisore. 4. Riordina o rimuovi blocchi usando i controlli del blocco. 5. Aggiungi tag dalla sezione tag della pagina. Strumenti disponibili I blocchi checkbox possono essere completati. I blocchi toggle possono contenere righe annidate. Puoi cambiare colore del testo per un blocco. Il menu dei comandi permette di creare anche pagine correlate (per esempio lista Task o Obiettivi). Per i riferimenti a pagine, digita [ e cerca una pagina esistente. Puoi usare Versioni per salvare uno snapshot manuale, ripristinare una versione o eliminarla. Copia link privato copia il collegamento alla nota nella dashboard. Il link non concede accesso ad altri account. :::callout note L'editor può cifrare i blocchi sul client con una password e richiede la stessa password per sbloccarli. Se la password viene dimenticata, il componente non espone un flusso di recupero; conserva la password in modo sicuro prima di attivare la cifratura. La cifratura riguarda i contenuti dei blocchi, non prova che metadati o altre copie siano cifrati. ::: Pagina Note vuota Se non hai ancora una pagina Note, apri la [dashboard e creane una dal selettore Privato ."
   },
   {
     "title": "Catturare idee con Brain Dump",
@@ -848,7 +914,7 @@
         "depth": 2
       }
     ],
-    "searchText": "Gestire Team e Workspace Crea workspace, aggiungi membri e assegna ruoli dalla pagina Team & Workspaces. team workspace membri ruoli collaborazione Creare un workspace Aggiungere membri e cambiare ruoli Board e documenti workspace La pagina Team & Workspaces consente di creare workspace e gestire i membri associati. La gestione richiede l'accesso; la schermata mostra un messaggio se l'utente non è autenticato. Creare un workspace 1. Apri /team. 2. Seleziona Nuovo Workspace . 3. Inserisci un nome e seleziona Crea . 4. Espandi la scheda del workspace per vedere i membri. Aggiungere membri e cambiare ruoli 1. Espandi il workspace. 2. Inserisci l'indirizzo email della persona. 3. Seleziona Membro , Admin o Viewer . 4. Seleziona Invita . 5. Per aggiornare un ruolo, usa il menu accanto al membro. Il proprietario è mostrato come tale e non ha un selettore di ruolo. La schermata mostra messaggi in caso di permessi insufficienti, utente non trovato o errori di rete. I ruoli disponibili nel selettore sono owner, admin, member e viewer; il menu di aggiunta propone member, admin e viewer. :::callout warning La presenza della gestione workspace e dei ruoli non implica collaborazione realtime. Il progetto ha rimosso la collaborazione live con cursori remoti e aggiornamenti Socket.IO. ::: Board e documenti workspace Apri un workspace per trovare i collegamenti alla board e al documento home. La board workspace permette ai membri di aggiungere task, aggiornare lo stato e collaborare nei commenti. I membri con ruolo Viewer possono consultare i contenuti in sola lettura. Task e documenti associati a un workspace sono condivisi con i suoi membri. Owner , Admin e Membro possono modificarli; Viewer può consultarli. Le menzioni selezionate nei commenti e quelle inserite nell'editor dei documenti inviano una notifica alla persona menzionata nell'Inbox."
+    "searchText": "Gestire Team e Workspace Crea workspace, aggiungi membri e assegna ruoli dalla pagina Team & Workspaces. team workspace membri ruoli collaborazione Creare un workspace Aggiungere membri e cambiare ruoli Board e documenti workspace La pagina Team & Workspaces consente di creare workspace e gestire i membri associati. La gestione richiede l'accesso; la schermata mostra un messaggio se l'utente non è autenticato. Creare un workspace 1. Apri /team. 2. Seleziona Nuovo Workspace . 3. Inserisci un nome e seleziona Crea . 4. Espandi la scheda del workspace per vedere i membri. Aggiungere membri e cambiare ruoli 1. Espandi il workspace. 2. Inserisci l'indirizzo email della persona. 3. Seleziona Membro , Admin o Viewer . 4. Seleziona Aggiungi . L’account deve essere già registrato. Il membro ottiene l’accesso senza ricevere un’email. 5. Per aggiornare un ruolo, usa il menu accanto al membro. Il proprietario è mostrato come tale e non ha un selettore di ruolo. La schermata mostra messaggi in caso di permessi insufficienti, utente non trovato o errori di rete. I ruoli disponibili nel selettore sono owner, admin, member e viewer; il menu di aggiunta propone member, admin e viewer. :::callout warning La presenza della gestione workspace e dei ruoli non implica collaborazione realtime. Il progetto ha rimosso la collaborazione live con cursori remoti e aggiornamenti Socket.IO. ::: Board e documenti workspace Apri un workspace per trovare i collegamenti alla board e al documento home. La board workspace permette ai membri di aggiungere task, aggiornare lo stato e collaborare nei commenti. I membri con ruolo Viewer possono consultare i contenuti in sola lettura. Task e documenti associati a un workspace sono condivisi con i suoi membri. Owner , Admin e Membro possono modificarli; Viewer può consultarli. Le menzioni selezionate nei commenti e quelle inserite nell'editor dei documenti inviano una notifica alla persona menzionata nell'Inbox."
   },
   {
     "title": "Aprire un workspace",

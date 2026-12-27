@@ -30,7 +30,7 @@ import { apiFetch } from "../lib/api";
 import { useLanguage } from "../lib/LanguageContext";
 import {
   formatDeadlineItalian,
-  TASKS_STORAGE_KEY,
+  loadTasksFromStorage,
   type Task,
 } from "../lib/taskModel";
 import { TRASH_RETENTION_DAYS, trashStatus } from "../lib/trashUtils";
@@ -95,11 +95,7 @@ function responseError(data: unknown, fallback: string): string {
 function readLocalTasks(): Task[] {
   if (typeof window === "undefined") return [];
   try {
-    const raw = window.localStorage.getItem(TASKS_STORAGE_KEY);
-    if (!raw) return [];
-    const parsed = JSON.parse(raw);
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(Boolean);
+    return loadTasksFromStorage().filter(Boolean);
   } catch {
     return [];
   }

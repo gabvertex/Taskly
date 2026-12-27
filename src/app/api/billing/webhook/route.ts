@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
       const userId = session.metadata?.userId;
       const planId = session.metadata?.planId;
 
-      if (userId) {
+      if (userId && session.mode === "subscription" && session.payment_status !== "unpaid") {
         await updateProfileSubscription(userId, {
           status: "active",
           planId: planId || null,
@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
 
       // Find users by stripeSubscriptionId and update their subscription
       const supabase = getSupabase();
-      const { data: profiles } = await supabase
+      const { data: profiles, error } = await supabase
         .from("profiles")
         .select("id")
         .filter(
@@ -58,6 +58,7 @@ export async function POST(request: NextRequest) {
           subscription.id,
         );
 
+      if (error) throw error;
       for (const profile of profiles || []) {
         await updateProfileSubscription(profile.id, {
           status,
@@ -69,9 +70,10 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ received: true });
   } catch (error) {
-    console.error("Stripe webhook error:", (error as Error).message);
-    return new NextResponse(`Webhook Error: ${(error as Error).message}`, {
-      status: 400,
-    });
+    if (error instanceof Stripe.errors.StripeSignatureVerificationError) {
+      return new NextResponse("Invalid signature", { status: 400 });
+    }
+    console.error("Stripe webhook processing failed");
+    return new NextResponse("Webhook processing failed", { status: 500 });
   }
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import { apiFetch } from "./api";
+import { apiFetch, localKey } from "./api";
 
 /** Righe tabellari per entità (server o cache locale come fallback). */
 export async function collectEntities(): Promise<Record<string, any[]>> {
@@ -27,11 +27,11 @@ export async function collectEntities(): Promise<Record<string, any[]>> {
       return [];
     }
   };
-  const localTasks = readKey("taskly_tasks_v1");
-  out.tasks = localTasks.length > 0 ? localTasks : readKey("tasks");
+  const localTasks = readKey(localKey("taskly_tasks_v1"));
+  out.tasks = localTasks.length > 0 ? localTasks : readKey(localKey("tasks"));
   out.goals = readKey("goals");
   out.ideas = readKey("ideas");
-  out.pages = readKey("taskly_pages_v1");
+  out.pages = readKey(localKey("taskly_pages_v1"));
   return out;
 }
 

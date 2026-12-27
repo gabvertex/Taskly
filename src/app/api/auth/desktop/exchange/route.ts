@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSupabase } from "@/lib/server/supabase";
+import { createAuthClient } from "@/lib/server/supabase";
 import { parseBody } from "@/lib/server/http";
 import { buildSessionResponse } from "@/lib/server/session";
 
@@ -58,7 +58,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Supabase gestisce l'utente/provider Google direttamente dall'id_token.
-    const supabase = getSupabase();
+    const supabase = createAuthClient();
     const { data, error } = await supabase.auth.signInWithIdToken({
       provider: "google",
       token: tokens.id_token,

@@ -12,7 +12,7 @@ import {
   ArrowLeft,
   ChevronDown,
 } from "lucide-react";
-import { apiFetch } from "../lib/api";
+import { apiFetch, currentAccount } from "../lib/api";
 
 const ROLES = ["owner", "admin", "member", "viewer"];
 
@@ -31,7 +31,6 @@ export default function WorkspacesPanel() {
   const [openWs, setOpenWs] = useState<string | null>(null);
   const [inviteEmail, setInviteEmail] = useState("");
   const [inviteRole, setInviteRole] = useState("member");
-  const [memberRole, setMemberRole] = useState<Record<string, string>>({});
   const [notice, setNotice] = useState<string | null>(null);
 
   async function load() {
@@ -115,7 +114,7 @@ export default function WorkspacesPanel() {
     const member = (workspaces.find((w) => w._id === wsId)?.members || []).find(
       (m: any) => String(m.userId) === String(userId),
     );
-    const email = member?.email || member?.userId;
+    const email = member?.email;
     if (!email) return;
     try {
       const res = await apiFetch(`/workspaces/${wsId}/members`, {
@@ -133,11 +132,6 @@ export default function WorkspacesPanel() {
       setNotice("Errore di rete.");
     }
   }
-
-  const currentUserEmail =
-    typeof window !== "undefined"
-      ? (JSON.parse(localStorage.getItem("user") || "null") as any)?.email
-      : null;
 
   return (
     <div className="min-h-screen bg-gray-50 text-gray-900 dark:bg-[#0a0a0a] dark:text-gray-100">
@@ -227,6 +221,8 @@ export default function WorkspacesPanel() {
           {workspaces.map((ws) => {
             const members = ws.members || [];
             const isOpen = openWs === ws._id;
+            const canManage = members.some((member: any) =>
+              member.userId === currentAccount() && ["owner", "admin"].includes(member.role));
             return (
               <div
                 key={ws._id}
@@ -241,7 +237,7 @@ export default function WorkspacesPanel() {
                       <Building2 size={18} className="text-(--accent-300)" />
                     </div>
                     <div>
-                      <p className="font-black text-gray-100">{ws.name || ws.slug}</p>
+                      <p className="font-black text-gray-900 dark:text-gray-100">{ws.name || ws.slug}</p>
                       <p className="text-[10px] font-bold text-gray-500 uppercase tracking-widest flex items-center gap-1">
                         <Users size={12} /> {members.length} membri
                       </p>
@@ -255,7 +251,8 @@ export default function WorkspacesPanel() {
 
                 {isOpen && (
                   <div className="px-5 pb-5 border-t border-white/10">
-                    {/* Invite */}
+                    {canManage && <>
+                    <p className="pt-4 text-sm">{t("views.wsAddHint")}</p>
                     <div className="py-4 flex flex-col sm:flex-row gap-3 items-center">
                       <input
                         value={inviteEmail}
@@ -267,7 +264,7 @@ export default function WorkspacesPanel() {
                       <select
                         value={inviteRole}
                         onChange={(e) => setInviteRole(e.target.value)}
-                        className="bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-xs font-bold text-gray-300 focus:ring-2 focus:ring-(--accent)/40 outline-none"
+                        className="bg-white/5 border border-white/10 rounded-xl px-3 py-2.5 text-xs font-bold text-gray-800 dark:text-gray-300 focus:ring-2 focus:ring-(--accent)/40 outline-none"
                       >
                         <option value="member">{t("views.wsMember")}</option>
                         <option value="admin">{t("views.wsRoleAdmin")}</option>
@@ -280,16 +277,14 @@ export default function WorkspacesPanel() {
                         <UserPlus size={14} />{t("views.wsInvite")}</button>
                     </div>
 
+                    </>}
                     {/* Members list */}
                     <div className="space-y-2">
                       {members.length === 0 && (
                         <p className="text-xs text-gray-500">{t("views.wsNoMembers")}</p>
                       )}
                       {members.map((m: any) => {
-                        const isSelf =
-                          currentUserEmail &&
-                          String(m.email).toLowerCase() ===
-                            String(currentUserEmail).toLowerCase();
+                        const isSelf = m.userId === currentAccount();
                         return (
                           <div
                             key={String(m.userId)}
@@ -302,7 +297,7 @@ export default function WorkspacesPanel() {
                                 </span>
                               </div>
                               <div className="min-w-0">
-                                <p className="text-sm font-bold text-gray-100 truncate">
+                                <p className="text-sm font-bold text-gray-900 dark:text-gray-100 truncate">
                                   {m.email || "Membro"}
                                 </p>
                                 <p className="text-[9px] font-black uppercase tracking-widest text-gray-500">
@@ -316,15 +311,10 @@ export default function WorkspacesPanel() {
                                 <Shield size={12} />{t("views.wsOwner")}</span>
                             ) : (
                               <select
-                                value={memberRole[String(m.userId)] || m.role || "member"}
-                                onChange={(e) => {
-                                  setMemberRole((prev) => ({
-                                    ...prev,
-                                    [String(m.userId)]: e.target.value,
-                                  }));
-                                  changeRole(ws._id, m.userId, e.target.value);
-                                }}
-                                className="bg-white/5 border border-white/10 rounded-lg px-2 py-1.5 text-xs font-bold text-gray-300 focus:ring-2 focus:ring-(--accent)/40 outline-none"
+                                value={m.role || "member"}
+                                disabled={isSelf || !canManage}
+                                onChange={(e) => changeRole(ws._id, m.userId, e.target.value)}
+                                className="bg-white/5 border border-white/10 rounded-lg px-2 py-1.5 text-xs font-bold text-gray-800 dark:text-gray-300 focus:ring-2 focus:ring-(--accent)/40 outline-none"
                               >
                                 {ROLES.filter((r) => r !== "owner").map((r) => (
                                   <option key={r} value={r}>

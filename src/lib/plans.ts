@@ -42,3 +42,10 @@ export function getPlan(subscription: any): Plan {
   if (planId.startsWith("pro")) return PLANS.pro;
   return PLANS.starter;
 }
+
+export const CHECKOUT_PLANS = {
+  pro_monthly: { cents: 599, interval: "month", name: "Taskly Pro (Mensile)" },
+  pro_yearly: { cents: 479 * 12, interval: "year", name: "Taskly Pro (Annuale)" },
+  team_monthly: { cents: 1499, interval: "month", name: "Taskly Business (Mensile)" },
+  team_yearly: { cents: 1199 * 12, interval: "year", name: "Taskly Business (Annuale)" },
+} as const;

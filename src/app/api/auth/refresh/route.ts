@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { getSupabase } from "@/lib/server/supabase";
+import { createAuthClient } from "@/lib/server/supabase";
 import { parseBody } from "@/lib/server/http";
 
 export async function POST(request: NextRequest) {
@@ -17,7 +17,7 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const supabase = getSupabase();
+    const supabase = createAuthClient();
     const { data, error } = await supabase.auth.refreshSession({
       refresh_token: refreshToken,
     });

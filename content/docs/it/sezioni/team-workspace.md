@@ -23,7 +23,7 @@ La pagina **Team & Workspaces** consente di creare workspace e gestire i membri 
 1. Espandi il workspace.
 2. Inserisci l'indirizzo email della persona.
 3. Seleziona **Membro**, **Admin** o **Viewer**.
-4. Seleziona **Invita**.
+4. Seleziona **Aggiungi**. L’account deve essere già registrato. Il membro ottiene l’accesso senza ricevere un’email.
 5. Per aggiornare un ruolo, usa il menu accanto al membro. Il proprietario è mostrato come tale e non ha un selettore di ruolo.
 
 La schermata mostra messaggi in caso di permessi insufficienti, utente non trovato o errori di rete. I ruoli disponibili nel selettore sono owner, admin, member e viewer; il menu di aggiunta propone member, admin e viewer.

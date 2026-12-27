@@ -2,19 +2,22 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 
-/// Configurazione dell'app (porting di `src/config.js`).
-///
-/// - Emulatore Android → `10.0.2.2` raggiunge la macchina host
-/// - Simulatore iOS → `localhost` funziona
-/// - Dispositivo fisico → usa l'IP della tua macchina sulla LAN
+/// In debug usa il server locale. Per un dispositivo fisico si può impostare
+/// --dart-define=TASKLY_API_BASE=... includendo il percorso /api.
 class Config {
   Config._();
 
-  /// Cambia qui l'URL quando deployi o testi su device fisico.
   static String get apiBase {
+    const override = String.fromEnvironment('TASKLY_API_BASE');
+    if (override.isNotEmpty) {
+      final uri = Uri.parse(override);
+      if (!uri.hasAuthority || (!kDebugMode && uri.scheme != 'https')) {
+        throw ArgumentError('TASKLY_API_BASE non valido');
+      }
+      return override.replaceFirst(RegExp(r'/+$'), '');
+    }
+    if (!kDebugMode) return 'https://taskly-productivity.vercel.app/api';
     if (!kIsWeb && Platform.isAndroid) return 'http://10.0.2.2:3000/api';
     return 'http://localhost:3000/api';
   }
-
-  static const String socketUrl = 'http://localhost:3000';
 }

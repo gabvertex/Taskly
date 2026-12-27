@@ -35,7 +35,6 @@ import {
   SortBy,
   FilterStatus,
   TaskPreferences,
-  DEFAULT_TASK_PREFERENCES,
   PRIORITY_COLORS,
   formatDeadlineItalian,
   parseNaturalDate,
@@ -57,7 +56,6 @@ interface MyTasksViewProps {
 export default function MyTasksView({ allPages = [], onNavigateToPage }: MyTasksViewProps) {
   const { t, tWith, language } = useLanguage();
   // Tasks state
-  // Solo client (la dashboard usa useSearchParams): si legge subito dallo storage.
   const [tasks, setTasks] = useState<Task[]>(loadTasksFromStorage);
 
   // Preferences & Filters state
@@ -90,24 +88,28 @@ export default function MyTasksView({ allPages = [], onNavigateToPage }: MyTasks
   const [showFilterMenu, setShowFilterMenu] = useState(false);
   const filterMenuRef = useRef<HTMLDivElement | null>(null);
 
-  // Load tasks and prefs on mount
+  // Sincronizza le modifiche della dashboard e delle altre schede.
   useEffect(() => {
+
     const handleTasksUpdated = (e: any) => {
       if (e.detail && Array.isArray(e.detail)) {
         setTasks(e.detail);
       }
     };
     window.addEventListener("taskly-tasks-updated", handleTasksUpdated);
-    return () => window.removeEventListener("taskly-tasks-updated", handleTasksUpdated);
+    const reload = () => setTasks(loadTasksFromStorage());
+    window.addEventListener("storage", reload);
+    return () => {
+      window.removeEventListener("taskly-tasks-updated", handleTasksUpdated);
+      window.removeEventListener("storage", reload);
+    };
   }, []);
 
   // Sync to storage when tasks change
   const updateTasks = useCallback((nextTasks: Task[] | ((prev: Task[]) => Task[])) => {
-    setTasks((prev) => {
-      const updated = typeof nextTasks === "function" ? nextTasks(prev) : nextTasks;
-      saveTasksToStorage(updated);
-      return updated;
-    });
+    const updated = typeof nextTasks === "function" ? nextTasks(loadTasksFromStorage()) : nextTasks;
+    saveTasksToStorage(updated);
+    setTasks(updated);
   }, []);
 
   // Update preferences & persist

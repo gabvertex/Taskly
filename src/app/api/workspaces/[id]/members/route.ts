@@ -89,6 +89,9 @@ export async function POST(
       }
     }
 
+    if (profile.id === workspace.ownerId || profile.id === user.id) {
+      return NextResponse.json({ error: "protected_role" }, { status: 403 });
+    }
     await upsertWorkspaceMember(workspace._id, profile.id, role);
 
     const members = await getWorkspaceMembers(workspace._id);

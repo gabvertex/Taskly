@@ -6,7 +6,7 @@ order: 20
 route: "/register"
 tags: ["account", "registrazione", "Google"]
 status: "stable"
-updated: "2026-10-05"
+updated: "2026-12-27"
 ---
 
 La pagina di registrazione richiede nome, email e password. Se Google è configurato per l'app, puoi anche usare il pulsante di registrazione Google.
@@ -25,7 +25,7 @@ Vai alla pagina **Registrati** e inserisci nome completo, indirizzo email e pass
 Seleziona **Registrati** e attendi il risultato. Durante l'invio il pulsante indica **Registrazione in corso…**.
 :::
 :::step "Segui la conferma"
-Se la richiesta riesce, la pagina mostra il messaggio ricevuto dal server e dopo due secondi apre la pagina di accesso.
+Se il tuo account è già attivo, si apre la dashboard. Se è richiesta la conferma, controlla la posta e conferma l’indirizzo prima di accedere.
 :::
 :::
 

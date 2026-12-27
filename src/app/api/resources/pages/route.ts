@@ -9,7 +9,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await parseBody(request);
-    if (body === undefined) {
+    if (!body || !String(body.id ?? "").trim() || typeof body.type !== "string" || !body.type) {
       return NextResponse.json({ ok: false, error: "invalid_json" }, { status: 400 });
     }
     const result = await createPageRow(user.id, body);

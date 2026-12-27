@@ -81,11 +81,11 @@ class Api {
           final res = await request();
           return res.data;
         } on DioException catch (e2) {
-          await _clearSession();
+          if (e2.response?.statusCode == 401) await _clearSession();
           return _fail(e2);
         }
       }
-      await _clearSession();
+      // Un errore di rete durante il refresh non invalida la sessione.
     }
     return _fail(e);
   }

@@ -1,4 +1,5 @@
 "use client";
+import { navigateAfterAuth } from "../lib/api";
 
 import { useLanguage } from "../lib/LanguageContext";
 import React, { useEffect, useState } from "react";
@@ -40,6 +41,14 @@ export default function RegisterPage() {
         password,
       });
 
+      const { token, refreshToken, user } = response.data;
+      if (token && refreshToken && user) {
+        localStorage.setItem("token", token);
+        localStorage.setItem("refreshToken", refreshToken);
+        localStorage.setItem("user", JSON.stringify(user));
+        navigateAfterAuth("/dashboard");
+        return;
+      }
       setSuccess(response.data.message);
       setTimeout(() => {
         router.push("/login");
@@ -68,7 +77,7 @@ export default function RegisterPage() {
         localStorage.setItem("refreshToken", response.data.refreshToken);
       }
       localStorage.setItem("user", JSON.stringify(response.data.user));
-      router.push("/dashboard");
+      navigateAfterAuth("/dashboard");
     } catch (err: any) {
       setError(err.response?.data?.message || t("auth.googleRegisterError"));
     } finally {

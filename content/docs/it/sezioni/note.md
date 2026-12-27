@@ -27,11 +27,7 @@ Le pagine di tipo **Note** offrono un editor a blocchi. La route `/notes` apre u
 - Il menu dei comandi permette di creare anche pagine correlate (per esempio lista Task o Obiettivi).
 - Per i riferimenti a pagine, digita `[[` e cerca una pagina esistente.
 - Puoi usare **Versioni** per salvare uno snapshot manuale, ripristinare una versione o eliminarla.
-- **Pubblica** memorizza un flag nei dati della pagina e registra un evento di attività; **Copia link** copia un URL interno `/dashboard?page=…`, non un link pubblico autonomo.
-
-:::callout warning
-Il codice esaminato non crea una route pubblica per la nota: il link copiato apre la dashboard e può richiedere l'accesso all'account. Non considerare il flag **Pubblica** come condivisione pubblica verificata.
-:::
+- **Copia link privato** copia il collegamento alla nota nella dashboard. Il link non concede accesso ad altri account.
 
 :::callout note
 L'editor può cifrare i blocchi sul client con una password e richiede la stessa password per sbloccarli. Se la password viene dimenticata, il componente non espone un flusso di recupero; conserva la password in modo sicuro prima di attivare la cifratura. La cifratura riguarda i contenuti dei blocchi, non prova che metadati o altre copie siano cifrati.

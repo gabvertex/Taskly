@@ -1,10 +1,11 @@
 "use client";
+import { navigateAfterAuth } from "../lib/api";
 
+import { APP_URL } from "../lib/site";
 import { useLanguage } from "../lib/LanguageContext";
 import React, { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Button, Card, CardContent, Input } from "../components/UIComponents";
 import { Rocket, ArrowLeft, Mail, Lock } from "lucide-react";
 import axios from "axios";
@@ -17,7 +18,39 @@ export default function LoginPage() {
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
-  const router = useRouter();
+  const [recovery, setRecovery] = useState<"request" | "reset" | null>(null);
+  const [notice, setNotice] = useState("");
+  const recoveryCode = React.useRef("");
+
+  useEffect(() => {
+    const url = new URL(window.location.href);
+    const code = url.searchParams.get("code");
+    if (code) {
+      recoveryCode.current = code;
+      setRecovery("reset");
+      window.history.replaceState(null, "", "/login");
+    }
+  }, []);
+
+  const handleRecovery = async (e: FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setError("");
+    setNotice("");
+    try {
+      await axios.post("/api/auth/recovery", recovery === "request"
+        ? { email }
+        : { code: recoveryCode.current, password });
+      setNotice(t(recovery === "request" ? "auth.recoverySent" : "auth.recoveryDone"));
+      setPassword("");
+      recoveryCode.current = "";
+      setRecovery(null);
+    } catch {
+      setError(t("auth.recoveryFailed"));
+    } finally {
+      setLoading(false);
+    }
+  };
 
   // null = SSR/primo paint (nessun bottone Google), poi si sceglie il metodo:
   // Electron → flusso OAuth via browser esterno, browser → GIS incorporato.
@@ -25,6 +58,11 @@ export default function LoginPage() {
   useEffect(() => {
     setElectron(Boolean((window as any)?.electronAPI?.isElectron));
   }, []);
+
+  const continueAfterLogin = () => {
+    const next = new URLSearchParams(window.location.search).get("next");
+    navigateAfterAuth(next === "pricing" ? "/#pricing" : next === "team" ? "/team" : "/dashboard");
+  };
 
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
@@ -44,7 +82,7 @@ export default function LoginPage() {
       }
       localStorage.setItem("user", JSON.stringify(response.data.user));
 
-      router.push("/dashboard");
+      continueAfterLogin();
     } catch (err: any) {
       setError(err.response?.data?.message || t("auth.loginError"));
     } finally {
@@ -68,7 +106,7 @@ export default function LoginPage() {
       }
       localStorage.setItem("user", JSON.stringify(response.data.user));
 
-      router.push("/dashboard");
+      continueAfterLogin();
     } catch (err: any) {
       setError(err.response?.data?.message || t("auth.googleLoginError"));
     } finally {
@@ -100,7 +138,9 @@ export default function LoginPage() {
                   {error}
                 </div>
               )}
-              <form className="space-y-3.5" onSubmit={handleLogin}>
+              {notice && <p role="status" className="mb-4 text-sm text-emerald-700 dark:text-emerald-300">{notice}</p>}
+              <form className="space-y-3.5" onSubmit={recovery ? handleRecovery : handleLogin}>
+                {recovery !== "reset" && (
                 <div className="space-y-1.5">
                   <label className="text-sm font-semibold ml-1 text-gray-700 dark:text-gray-300">
                     Email
@@ -117,18 +157,29 @@ export default function LoginPage() {
                     />
                   </div>
                 </div>
-
+                )}
+                {recovery !== "request" && (
                 <div className="space-y-1.5">
                   <div className="flex justify-between items-center ml-1">
                     <label className="text-sm font-semibold text-gray-700 dark:text-gray-300">
-                      Password
+                      {recovery ? t("auth.newPasswordLabel") : "Password"}
                     </label>
-                    <a href="#" className="text-xs font-medium text-(--accent) hover:text-(--accent-hover) dark:text-(--accent-300)">{t("auth.forgotPassword")}</a>
+                    {!recovery && (electron ? (
+                      <button type="button" className="text-xs underline" onClick={() => {
+                        void window.electronAPI?.openExternal?.(APP_URL + "/login");
+                      }}>{t("auth.forgotPassword")}</button>
+                    ) : (
+                      <button type="button" className="text-xs font-medium text-(--accent)" onClick={() => {
+                        setNotice(""); setError(""); setPassword(""); setRecovery("request");
+                      }}>{t("auth.forgotPassword")}</button>
+                    ))}
                   </div>
                   <div className="relative">
                     <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
                     <Input 
-                      type="password" 
+                      type="password"
+                      minLength={recovery ? 8 : undefined}
+                      autoComplete={recovery ? "new-password" : "current-password"}
                       placeholder="••••••••" 
                       className="pl-10 py-2.5 text-sm"
                       value={password}
@@ -137,14 +188,18 @@ export default function LoginPage() {
                     />
                   </div>
                 </div>
+                )}
 
                 <Button 
                   type="submit" 
                   disabled={loading}
                   className="w-full py-3 text-sm mt-3 shadow-lg shadow-(--accent)/25"
                 >
-                  {loading ? t("auth.signingIn") : t("auth.signIn")}
+                  {recovery ? t(recovery === "request" ? "auth.recoveryRequest" : "auth.recoverySave") : loading ? t("auth.signingIn") : t("auth.signIn")}
                 </Button>
+                {recovery && <button type="button" className="text-sm underline" onClick={() => {
+                  setError(""); setPassword(""); setRecovery(null);
+                }}>{t("auth.signIn")}</button>}
               </form>
 
               <div className="my-4 flex items-center gap-3">

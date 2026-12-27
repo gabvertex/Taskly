@@ -18,10 +18,8 @@ La scheda **Abbonamento & Fatturazione** mostra il piano ricevuto dal servizio d
 3. Seleziona **Gestisci su Stripe** per aprire il portale, quando la sessione di fatturazione è disponibile.
 4. Seleziona **Vedi Tabella Prezzi** per aprire la sezione prezzi della landing page.
 
-Se il portale non è disponibile, la pagina mostra un messaggio di errore. Il codice dell'interfaccia espone i nomi Starter e Pro nella scheda; prezzi e condizioni possono cambiare e devono essere verificati nella schermata aggiornata prima di prendere decisioni di acquisto.
+## Scegliere un piano
 
-:::callout note
-La dashboard può limitare il numero di pagine in base al piano, ma questa guida non riporta soglie o prezzi. Controlla la pagina del piano nell'app per le informazioni correnti.
-:::
+Accedi prima di aprire il checkout. Per i piani annuali la scheda mostra sia il prezzo mensile equivalente sia il totale addebitato una volta all’anno. Verifica il riepilogo prima di confermare.
 
-{{DA VERIFICARE: operazioni disponibili nel portale Stripe (upgrade, downgrade, cancellazione, fatture e ricevute) e corrispondenza dei dettagli piano con la pagina pubblica dei prezzi.}}
+Il pulsante del portale è disponibile per gli account collegati a Stripe. Se il piano non corrisponde al tuo pagamento, contatta il [supporto](/support).

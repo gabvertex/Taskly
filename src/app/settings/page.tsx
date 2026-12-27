@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
+import Image from "next/image";
 import Link from "next/link";
 import {
   ArrowLeft,
@@ -37,7 +38,8 @@ import {
   Eye,
   FileText,
 } from "lucide-react";
-import { apiFetch } from "../../lib/api";
+import { getPlan } from "../../lib/plans";
+import { apiFetch, localKey, logout, navigateAfterAuth } from "../../lib/api";
 import { useLanguage } from "../../lib/LanguageContext";
 import { Theme, readTheme, applyTheme } from "../../lib/theme";
 import { applyAppFont, readAppFont, type AppFontId } from "../../lib/appFont";
@@ -117,6 +119,7 @@ function SettingsContent() {
   // Billing & Sub
   const [subscription, setSubscription] = useState<any>(null);
   const [loadingPortal, setLoadingPortal] = useState(false);
+  const activePlan = getPlan(subscription);
   const [billingMessage, setBillingMessage] = useState("");
 
   // Modals & feedback
@@ -364,7 +367,7 @@ function SettingsContent() {
         "taskly_user_usecase",
       ]) {
         try {
-          const raw = localStorage.getItem(k);
+          const raw = localStorage.getItem(["taskly_pages_v1", "dashboardOpenTabs", "tasks", "taskly_tasks_v1", "meetings_data"].includes(k) ? localKey(k) : k);
           if (raw === null) continue;
           try {
             local[k] = JSON.parse(raw);
@@ -396,7 +399,7 @@ function SettingsContent() {
 
   const handleClearCache = () => {
     try {
-      localStorage.removeItem("dashboardOpenTabs");
+      localStorage.removeItem(localKey("dashboardOpenTabs"));
       localStorage.removeItem("taskly_dashboard_custom_widgets_v2");
       localStorage.removeItem("page_history");
       showToast(t("m.okCache"));
@@ -421,15 +424,9 @@ function SettingsContent() {
 
   const confirmLogout = async () => {
     setLoggingOut(true);
-    try {
-      await fetch("/api/auth/logout", { method: "POST" });
-    } catch (e) {}
-    try {
-      localStorage.removeItem("token");
-      localStorage.removeItem("user");
-    } catch (e) {}
+    await logout();
     setShowLogoutConfirm(false);
-    router.push("/login");
+    navigateAfterAuth("/login");
   };
 
   const selectTab = (tab: SettingsTab) => {
@@ -538,7 +535,7 @@ function SettingsContent() {
 
                   <div className="flex items-center gap-4 p-4 rounded-2xl bg-gray-50 dark:bg-gray-900 border border-gray-100 dark:border-gray-800">
                     {user.picture ? (
-                      <img src={user.picture} alt="" className="w-16 h-16 rounded-2xl object-cover border border-(--accent)/30" />
+                      <Image unoptimized width={64} height={64} src={user.picture} alt="" className="w-16 h-16 rounded-2xl object-cover border border-(--accent)/30" />
                     ) : (
                       <div className="w-16 h-16 rounded-2xl bg-gradient-to-br from-(--accent) to-(--accent-300) flex items-center justify-center text-white font-black text-xl shadow-lg shadow-(--accent)/20">
                         {(user.name || user.email || "U").charAt(0).toUpperCase()}
@@ -1191,15 +1188,15 @@ function SettingsContent() {
                       <div className="flex items-center gap-2">
                         <span className="text-xs font-black uppercase tracking-wider text-(--accent)">{t("m.activePlan")}</span>
                         <span className="px-2 py-0.5 rounded-full bg-(--accent) text-white text-[9px] font-black uppercase">
-                          {subscription?.plan || "Starter"}
+                          {activePlan.name}
                         </span>
                       </div>
                       <h3 className="text-xl font-black text-gray-900 dark:text-white">
-                        {subscription?.plan === "Pro" ? t("m.planPro") : t("m.planStarter")}
+                        {activePlan.id === "starter" ? t("m.planStarter") : "Taskly " + activePlan.name}
                       </h3>
                       <p className="text-xs text-gray-500 dark:text-gray-400">
-                        {subscription?.plan === "Pro"
-                          ? t("m.planProDesc")
+                        {activePlan.id !== "starter"
+                          ? t("land.prProF2")
                           : t("m.planStarterDesc")}
                       </p>
                     </div>
@@ -1207,7 +1204,7 @@ function SettingsContent() {
                     <button
                       type="button"
                       onClick={openBillingPortal}
-                      disabled={loadingPortal}
+                      disabled={loadingPortal || !subscription?.stripeCustomerId}
                       className="px-5 py-2.5 rounded-xl bg-(--accent) hover:bg-(--accent-hover) text-white text-xs font-bold shadow-lg shadow-(--accent)/20 transition-all cursor-pointer shrink-0 disabled:opacity-50"
                     >
                       {loadingPortal ? t("loading", "Caricamento...") : t("m.manageStripe")}

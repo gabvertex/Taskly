@@ -45,7 +45,6 @@ import HabitTracker from "./HabitTracker";
 import ItemList from "./ItemList";
 import GoalsView from "./GoalsView";
 import CalendarView from "./CalendarView";
-import { track } from "../lib/activity";
 import { setGhostDrag } from "../lib/dragGhost";
 import {
   isUrl,
@@ -1546,14 +1545,14 @@ export default function NotesView({
   minimalChrome = false,
 }) {
   const { t, tWith } = useLanguage();
-  const migrated = migrateOldData(data);
+  const migrated = React.useMemo(() => migrateOldData(data), [data]);
   const [blocks, setBlocks] = useState(migrated.blocks);
   const [tags, setTags] = useState(migrated.tags);
   const [tagInput, setTagInput] = useState("");
   const [isSaving, setIsSaving] = useState(false);
 
-  // Version history + publish
-  const [published, setPublished] = useState<boolean>(!!(data && data.published));
+  // Version history + private link
+  const published = !!data?.published;
   const [versions, setVersions] = useState<any[]>(data?.versions || []);
   const [showVersions, setShowVersions] = useState(false);
   const [pubCopied, setPubCopied] = useState(false);
@@ -1613,7 +1612,7 @@ export default function NotesView({
   const blockPickerRef = useRef<HTMLDivElement | null>(null);
 
   // Use useMemo to derive state from props instead of useEffect to avoid cascading renders
-  const currentData = React.useMemo(() => migrateOldData(data), [data]);
+  const currentData = migrated;
 
   // Sync local state with derived data only when it actually changes using a state-based comparison
   const [prevData, setPrevData] = useState(currentData);
@@ -1627,39 +1626,49 @@ export default function NotesView({
   // when you need to keep local state that can also be edited.
   // Ref: https://react.dev/learn/you-might-not-need-an-effect#adjusting-some-state-when-a-prop-changes
 
+  // La dashboard raggruppa già le richieste di rete. Trasferisci subito le
+  // modifiche locali, anche quando si cambia scheda subito dopo aver scritto.
+  const commitNote = React.useEffectEvent((nextBlocks) => {
+    setData({
+      blocks: nextBlocks,
+      tags,
+      versions,
+      published,
+      ...(Array.isArray(data?.comments) ? { comments: data.comments } : {}),
+    });
+    setIsSaving(true);
+  });
+
   useEffect(() => {
-    if (isNoteLocked) return; // Prevent saving encrypted data in clear text
+    if (isNoteLocked || loading) return;
+    if (JSON.stringify(blocks) === JSON.stringify(currentData.blocks) &&
+        JSON.stringify(tags) === JSON.stringify(currentData.tags) &&
+        JSON.stringify(versions) === JSON.stringify(data?.versions || [])) return;
 
+    if (!isCryptedActive) {
+      commitNote(blocks);
+      return;
+    }
+    if (!passcode) return;
+    let cancelled = false;
     const timeout = setTimeout(async () => {
-      let finalBlocks = blocks;
-      // If E2EE is active and we have a derived password, auto-encrypt blocks on save
-      if (isCryptedActive && passcode) {
-        finalBlocks = await Promise.all(
-          blocks.map(async (b) => {
-            if (b.content && !b.content.startsWith("E2EE_")) {
-              const enc = await encryptText(b.content, passcode);
-              return { ...b, content: enc };
-            }
-            return b;
-          }),
-        );
-      }
-
-      setData({
-        blocks: finalBlocks,
-        tags,
-        versions,
-        published,
-        // I commenti vivono in data.comments: non perderli al salvataggio.
-        ...((data as any) && Array.isArray((data as any).comments)
-          ? { comments: (data as any).comments }
-          : {}),
-      });
-      setIsSaving(true);
-      setTimeout(() => setIsSaving(false), 1000);
+      const encrypted = await Promise.all(blocks.map(async (b) => {
+        if (!b.content || b.content.startsWith("E2EE_")) return b;
+        return { ...b, content: await encryptText(b.content, passcode) };
+      }));
+      if (!cancelled) commitNote(encrypted);
     }, 800);
+    return () => {
+      cancelled = true;
+      clearTimeout(timeout);
+    };
+  }, [blocks, tags, currentData, data, loading, isNoteLocked, isCryptedActive, passcode, versions]);
+
+  useEffect(() => {
+    if (!isSaving) return;
+    const timeout = setTimeout(() => setIsSaving(false), 1000);
     return () => clearTimeout(timeout);
-  }, [blocks, setData, tags, isNoteLocked, isCryptedActive, passcode, versions, published]);
+  }, [isSaving]);
 
   useEffect(() => {
     function handleClickOutside(e) {
@@ -1773,21 +1782,6 @@ export default function NotesView({
 
   const deleteVersion = (id) => {
     setVersions((prev) => prev.filter((v) => v.id !== id));
-  };
-
-  const togglePublish = () => {
-    setPublished((p) => {
-      const next = !p;
-      if (next) {
-        track({
-          type: "note_published",
-          title: "Pagina pubblicata",
-          body: `"${title}" è ora pubblica.`,
-          payload: { event: "page", pageId: activePageId },
-        });
-      }
-      return next;
-    });
   };
 
   const copyPublishLink = async () => {
@@ -1941,27 +1935,13 @@ export default function NotesView({
       {/* Header: icona + titolo inline (Notion-style). Cromature nascoste in minimal. */}
       {!minimalChrome && (
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {/* Publish */}
           <button
-            onClick={togglePublish}
-            className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-[9px] font-black uppercase tracking-widest transition-all ${
-              published
-                ? "bg-emerald-50 dark:bg-emerald-900/30 text-emerald-600 dark:text-emerald-400 border-emerald-200 dark:border-emerald-900/30"
-                : "bg-gray-50 dark:bg-gray-800 text-gray-500 dark:text-gray-300 border-gray-200 dark:border-gray-700 hover:text-gray-800"
-            }`}
+            onClick={copyPublishLink}
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest bg-cyan-50 dark:bg-cyan-900/20 text-cyan-700 dark:text-cyan-300"
           >
-            <LucideIcons.Globe size={12} />
-            {published ? t("views.notesPublished") : t("views.notesPublish")}
+            <LucideIcons.Link2 size={12} />
+            {pubCopied ? t("views.notesCopied") : t("views.notesPrivateLink")}
           </button>
-          {published && (
-            <button
-              onClick={copyPublishLink}
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-[9px] font-black uppercase tracking-widest bg-cyan-50 dark:bg-cyan-900/20 text-cyan-600 border border-cyan-200 dark:border-cyan-800 transition-all hover:brightness-95"
-            >
-              <LucideIcons.Link2 size={12} />
-              {pubCopied ? t("views.notesCopied") : t("views.notesCopyLink")}
-            </button>
-          )}
 
           {/* Version history */}
           <button

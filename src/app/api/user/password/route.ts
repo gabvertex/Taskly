@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getProfile } from "@/lib/server/db";
-import { getSupabase } from "@/lib/server/supabase";
+import { createAuthClient, getSupabase } from "@/lib/server/supabase";
 import { getAuthUser } from "@/lib/server/auth";
 import { parseBody, unauthorized } from "@/lib/server/http";
 
@@ -40,7 +40,7 @@ export async function POST(request: NextRequest) {
     }
 
     // Verifica la password attuale con un login reale.
-    const { error: signInError } = await supabase.auth.signInWithPassword({
+    const { error: signInError } = await createAuthClient().auth.signInWithPassword({
       email,
       password: String(currentPassword),
     });

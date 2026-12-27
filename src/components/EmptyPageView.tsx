@@ -39,21 +39,7 @@ export default function EmptyPageView({
       <NotesView
         title={title}
         data={normalized}
-        setData={(next) => {
-          if (next && Array.isArray(next.blocks)) {
-            if (next.blocks.length === 1 && next.blocks[0].type === "text") {
-              setData({
-                text: next.blocks[0].content,
-                tags: next.tags || [],
-                ...(Array.isArray(next.comments) ? { comments: next.comments } : {}),
-              });
-            } else {
-              setData(next);
-            }
-          } else {
-            setData(next);
-          }
-        }}
+        setData={setData}
         onRename={onRename}
         onAddPage={onAddPage}
         activePageId={activePageId}

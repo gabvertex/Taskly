@@ -1,4 +1,5 @@
 "use client";
+import { localKey } from "../../lib/api";
 
 import React, { useState, useEffect, Suspense } from "react";
 import { useRouter } from "next/navigation";
@@ -44,7 +45,7 @@ function MeetingsContent() {
   const [isSidebarOpen, setIsSidebarOpen] = useState(true);
   const [meetings, setMeetings] = useState(() => {
     if (typeof window === "undefined") return [];
-    const stored = localStorage.getItem("meetings_data");
+    const stored = localStorage.getItem(localKey("meetings_data"));
     if (stored) {
       try {
         return JSON.parse(stored);
@@ -113,7 +114,7 @@ function MeetingsContent() {
     e.stopPropagation();
     const filtered = meetings.filter((m) => m.id !== id);
     setMeetings(filtered);
-    localStorage.setItem("meetings_data", JSON.stringify(filtered));
+    localStorage.setItem(localKey("meetings_data"), JSON.stringify(filtered));
     if (expandedMeetingId === id) setExpandedMeetingId(null);
     if (playingId === id) setPlayingId(null);
     const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
@@ -153,7 +154,7 @@ function MeetingsContent() {
             m.id === meet.id ? { ...m, summary: recap } : m,
           );
           try {
-            localStorage.setItem("meetings_data", JSON.stringify(next));
+            localStorage.setItem(localKey("meetings_data"), JSON.stringify(next));
           } catch {}
           return next;
         });

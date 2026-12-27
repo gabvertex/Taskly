@@ -2,7 +2,7 @@ export const FAQ_ITEMS = [
   {
     question: "Posso cambiare piano in qualsiasi momento?",
     answer:
-      "Sì. Puoi passare da Starter a Pro o Team in ogni momento. L'aggiornamento viene applicato subito dal ciclo di fatturazione successivo.",
+      "Apri la sezione Fatturazione nelle impostazioni e verifica le opzioni e la data di decorrenza nel portale Stripe.",
   },
   {
     question: "Cosa succede se annullo l'abbonamento?",
@@ -10,9 +10,9 @@ export const FAQ_ITEMS = [
       "Mantieni l'accesso fino alla fine del periodo già pagato. Al termine, il profilo torna al piano Starter senza perdere i dati principali.",
   },
   {
-    question: "Il piano Team include fatturazione unica?",
+    question: "Il piano Business include fatturazione unica?",
     answer:
-      "Sì. Il piano Team è gestito con una singola sottoscrizione e include fino a 5 membri. Per team più grandi puoi contattarci per un'offerta dedicata.",
+      "Il piano Business prevede un unico abbonamento per un massimo di 10 membri.",
   },
   {
     question: "I miei dati sono al sicuro?",

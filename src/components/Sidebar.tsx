@@ -1,6 +1,8 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
+import { saveTasksToStorage } from "../lib/taskModel";
+import { currentAccount, localKey, logout, navigateAfterAuth } from "../lib/api";
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -18,7 +20,6 @@ import {
   Settings,
   CreditCard,
   Palette,
-  Check,
   CheckSquare,
   ListTodo,
   Target,
@@ -39,7 +40,6 @@ import {
   Inbox,
   HelpCircle,
   PanelLeftClose,
-  Copy,
   Bell,
   Shield,
   Sliders,
@@ -126,10 +126,7 @@ export default function Sidebar({
     router.push(`/dashboard?page=${page.id}`);
   };
 
-  const [localUser, setLocalUser] = useState({
-    name: "Utente",
-    email: "utente@esempio.it",
-  });
+  const localUser = { name: t("nav.guest", "Ospite"), email: "" };
   const user = propUser || localUser;
   const [isProfileOpen, setIsProfileOpen] = useState(false);
   const [isMoreOpen, setIsMoreOpen] = useState(false);
@@ -172,7 +169,7 @@ export default function Sidebar({
   useEffect(() => {
     const updateCount = () => {
       try {
-        const raw = localStorage.getItem("taskly_tasks_v1") || localStorage.getItem("tasks");
+        const raw = localStorage.getItem(localKey("taskly_tasks_v1")) || localStorage.getItem(localKey("tasks"));
         if (raw) {
           const list = JSON.parse(raw);
           if (Array.isArray(list)) {
@@ -218,10 +215,6 @@ export default function Sidebar({
     () => pathname === "/dashboard" && !!searchParams?.get("ai"),
   );
   const [aiMessages, setAiMessages] = useState<any[]>([]);
-  const [isInviteOpen, setIsInviteOpen] = useState(false);
-  const [inviteEmail, setInviteEmail] = useState("");
-  const [inviteCopied, setInviteCopied] = useState(false);
-  const [inviteSent, setInviteSent] = useState(false);
   const deletedCounts = {
     pages: Array.isArray(pages) ? pages.filter((p) => p && p.deleted).length : 0,
   };
@@ -268,15 +261,9 @@ export default function Sidebar({
 
   const handleLogout = async (e?: any) => {
     if (e && e.preventDefault) e.preventDefault();
-    try {
-      await fetch("/api/auth/logout", { method: "POST" });
-    } catch (err) {}
-    try {
-      localStorage.removeItem("token");
-      localStorage.removeItem("user");
-    } catch (err) {}
+    await logout();
     setIsProfileOpen(false);
-    router.push("/login");
+    navigateAfterAuth("/login");
   };
 
   const confirmAndDelete = (pageId, e) => {
@@ -561,7 +548,7 @@ export default function Sidebar({
           id="sidebar-invite-btn"
           onClick={() => {
             setIsMoreOpen(false);
-            setIsInviteOpen(true);
+            router.push(currentAccount() ? "/team" : "/login?next=team");
           }}
           className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-100/80 dark:hover:bg-white/5 transition-colors"
         >
@@ -826,7 +813,7 @@ export default function Sidebar({
     let deletedTasks = [] as any[];
     let deletedGoals = [] as any[];
     try {
-      const rawTasks = localStorage.getItem("tasks");
+      const rawTasks = localStorage.getItem(localKey("tasks"));
       const parsedTasks = rawTasks ? JSON.parse(rawTasks) : null;
       if (Array.isArray(parsedTasks))
         deletedTasks = parsedTasks.filter((t) => t && t.deleted);
@@ -917,14 +904,15 @@ export default function Sidebar({
                           onUpdatePage && onUpdatePage(item.id, { deleted: false });
                         }
                       } else {
-                        const storageKey = item._type === "task" ? "tasks" : "goals";
+                        const storageKey = item._type === "task" ? localKey("tasks") : "goals";
                         try {
                           const raw = localStorage.getItem(storageKey);
                           const parsed = raw ? JSON.parse(raw) : [];
                           const updated = parsed.map((it) =>
                             it && it.id === item.id ? { ...it, deleted: false } : it,
                           );
-                          localStorage.setItem(storageKey, JSON.stringify(updated));
+                          if (item._type === "task") saveTasksToStorage(updated);
+                          else localStorage.setItem(storageKey, JSON.stringify(updated));
                         } catch {}
                       }
                       setIsTrashOpen(false);
@@ -968,12 +956,13 @@ export default function Sidebar({
                                 onDeletePage && onDeletePage(item.id);
                               }
                             } else {
-                              const storageKey = item._type === "task" ? "tasks" : "goals";
+                              const storageKey = item._type === "task" ? localKey("tasks") : "goals";
                               try {
                                 const raw = localStorage.getItem(storageKey);
                                 const parsed = raw ? JSON.parse(raw) : [];
                                 const updated = parsed.filter((it) => !(it && it.id === item.id));
-                                localStorage.setItem(storageKey, JSON.stringify(updated));
+                                if (item._type === "task") saveTasksToStorage(updated);
+                                else localStorage.setItem(storageKey, JSON.stringify(updated));
                               } catch {}
                             }
                           }}
@@ -1051,120 +1040,6 @@ export default function Sidebar({
       document.removeEventListener("keydown", onEsc);
     };
   }, [isHelpOpen]);
-
-  // invite members modal portal
-  let inviteModalPortal: React.ReactNode = null;
-  if (isInviteOpen && typeof document !== "undefined") {
-    inviteModalPortal = createPortal(
-      <div className="fixed inset-0 z-500 flex items-center justify-center p-4">
-        <div
-          className="absolute inset-0 bg-black/40 backdrop-blur-sm"
-          onClick={() => {
-            setIsInviteOpen(false);
-            setInviteSent(false);
-          }}
-        />
-        <div
-          onClick={(e) => e.stopPropagation()}
-          className="relative bg-white dark:bg-zinc-950 rounded-2xl shadow-2xl border border-gray-100 dark:border-zinc-800 p-6 w-full max-w-md"
-        >
-          <div className="flex items-center gap-3 mb-4">
-            <div className="w-10 h-10 rounded-xl bg-cyan-100 dark:bg-cyan-900/40 text-cyan-600 dark:text-cyan-400 flex items-center justify-center shrink-0">
-              <Users size={20} />
-            </div>
-            <div>
-              <h3 className="text-base font-bold text-gray-900 dark:text-gray-100">
-                {t("land.sideInviteMembers", "Invita membri")}
-              </h3>
-              <p className="text-xs text-gray-500 dark:text-gray-400">
-                Collabora in tempo reale condividendo il tuo workspace
-              </p>
-            </div>
-          </div>
-
-          <div className="space-y-4">
-            <div>
-              <label className="block text-xs font-semibold text-gray-600 dark:text-gray-300 mb-1.5">
-                Email della persona da invitare
-              </label>
-              <div className="flex gap-2">
-                <input
-                  type="email"
-                  placeholder="collega@azienda.com"
-                  value={inviteEmail}
-                  onChange={(e) => setInviteEmail(e.target.value)}
-                  className="flex-1 px-3 py-2 bg-gray-50 dark:bg-zinc-900 border border-gray-200 dark:border-zinc-800 rounded-xl text-xs text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-cyan-500"
-                />
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (inviteEmail.trim()) {
-                      setInviteSent(true);
-                      setTimeout(() => setInviteSent(false), 3000);
-                      setInviteEmail("");
-                    }
-                  }}
-                  className="px-4 py-2 bg-cyan-600 hover:bg-cyan-500 text-white text-xs font-bold rounded-xl transition-colors shrink-0"
-                >
-                  {inviteSent ? "Inviato!" : "Invia"}
-                </button>
-              </div>
-              {inviteSent && (
-                <p className="text-[11px] text-emerald-600 dark:text-emerald-400 font-medium mt-1.5">
-                  Invito inviato con successo!
-                </p>
-              )}
-            </div>
-
-            <div className="pt-2 border-t border-gray-100 dark:border-zinc-800">
-              <div className="flex items-center justify-between">
-                <span className="text-xs text-gray-500 dark:text-gray-400">
-                  Oppure condividi il link diretto
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (typeof window !== "undefined") {
-                      navigator.clipboard.writeText(window.location.origin);
-                      setInviteCopied(true);
-                      setTimeout(() => setInviteCopied(false), 2000);
-                    }
-                  }}
-                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-cyan-600 dark:text-cyan-400 hover:underline"
-                >
-                  {inviteCopied ? (
-                    <>
-                      <Check size={13} />
-                      <span>Copiato!</span>
-                    </>
-                  ) : (
-                    <>
-                      <Copy size={13} />
-                      <span>Copia link</span>
-                    </>
-                  )}
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex justify-end mt-6">
-            <button
-              type="button"
-              onClick={() => {
-                setIsInviteOpen(false);
-                setInviteSent(false);
-              }}
-              className="px-4 py-1.5 rounded-lg bg-gray-100 dark:bg-zinc-800 text-xs font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-200 dark:hover:bg-zinc-700 transition-colors"
-            >
-              Chiudi
-            </button>
-          </div>
-        </div>
-      </div>,
-      document.body,
-    );
-  }
 
   // close trash menu on outside click or Esc
   useEffect(() => {
@@ -1602,6 +1477,7 @@ export default function Sidebar({
             <button
               type="button"
               onClick={(e) => {
+                e.stopPropagation();
                 setMoreRect(e.currentTarget.getBoundingClientRect());
                 setIsProfileOpen(false);
                 setIsMoreOpen((s) => !s);
@@ -1633,7 +1509,6 @@ export default function Sidebar({
       {helpMenuPortal}
       {trashMenuPortal}
       {pendingDeletePortal}
-      {inviteModalPortal}
     </>
   );
 }

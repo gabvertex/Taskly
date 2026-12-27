@@ -10,7 +10,7 @@
  *     API girano locali; l'utente finale deve avere le chiavi in
  *     %APPDATA%\Taskly\.env (solo tester fidati).
  */
-const { execSync, spawnSync } = require("child_process");
+const { spawnSync } = require("child_process");
 const fs = require("fs");
 const path = require("path");
 
@@ -41,4 +41,4 @@ if (remoteApi) {
 }
 
 run("npm", ["--prefix", "..", "run", "build"], { env });
-run("npx", ["electron-builder"], { env: { ...env } });
+run("npx", ["electron-builder", "--publish", "never"], { env: { ...env } });

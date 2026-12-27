@@ -33,6 +33,7 @@ export async function GET(request: NextRequest) {
     ]);
 
     return NextResponse.json({
+      id: user.id,
       name: profile.name,
       email: profile.email,
       picture: profile.picture,
@@ -59,7 +60,7 @@ export async function POST(request: NextRequest) {
 
   try {
     const body = await parseBody(request);
-    if (body === undefined) {
+    if (!body || typeof body !== "object" || Array.isArray(body)) {
       return NextResponse.json({ message: "Invalid JSON body" }, { status: 400 });
     }
 
@@ -71,12 +72,14 @@ export async function POST(request: NextRequest) {
       plannerMeta?: unknown;
     };
 
-    // Update plannerMeta on the profile
-    if (plannerMeta && typeof plannerMeta === "object") {
-      await getSupabase()
-        .from("profiles")
-        .update({ planner_meta: plannerMeta })
-        .eq("id", user.id);
+    for (const [key, list] of Object.entries({ tasks, goals, ideas, pages })) {
+      if (list === undefined) continue;
+      if (!Array.isArray(list) || list.some((item) =>
+        !item || typeof item !== "object" || Array.isArray(item) ||
+        (key === "pages" && (!String(item.id ?? "").trim() || !item.type))
+      )) {
+        return NextResponse.json({ message: `Invalid collection: ${key}` }, { status: 400 });
+      }
     }
 
     // Plan enforcement: reject writes that exceed the plan's page limit.
@@ -95,6 +98,12 @@ export async function POST(request: NextRequest) {
           { status: 403 },
         );
       }
+    }
+
+    if (plannerMeta && typeof plannerMeta === "object") {
+      const { error } = await getSupabase().from("profiles")
+        .update({ planner_meta: plannerMeta }).eq("id", user.id);
+      if (error) throw error;
     }
 
     // Full-replace sync for tasks / goals / ideas (only when provided)

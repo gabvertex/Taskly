@@ -275,6 +275,7 @@ export const landingIt: Record<string, string> = {
   "land.prTitleMiddle": "per il tuo ",
   "land.prMonthly": "Mensile",
   "land.prAnnual": "Annuale",
+  "land.prPerYear": "all’anno in un unico pagamento",
   "land.prSave20": "Risparmia 20%",
   "land.prMostChosen": "Consigliato",
   "land.prRedirecting": "Reindirizzamento...",
@@ -318,13 +319,13 @@ export const landingIt: Record<string, string> = {
   "land.faqSubtitle": "Le risposte rapide alle domande piu comuni su piani, pagamenti e sicurezza.",
   "land.faqQ1": "Posso cambiare piano in qualsiasi momento?",
   "land.faqA1":
-    "Sì. Puoi passare da Starter a Pro o Team in ogni momento. L'aggiornamento viene applicato subito dal ciclo di fatturazione successivo.",
+    "Apri la sezione Fatturazione nelle impostazioni e verifica le opzioni e la data di decorrenza nel portale Stripe.",
   "land.faqQ2": "Cosa succede se annullo l'abbonamento?",
   "land.faqA2":
     "Mantieni l'accesso fino alla fine del periodo già pagato. Al termine, il profilo torna al piano Starter senza perdere i dati principali.",
-  "land.faqQ3": "Il piano Team include fatturazione unica?",
+  "land.faqQ3": "Il piano Business include fatturazione unica?",
   "land.faqA3":
-    "Sì. Il piano Team è gestito con una singola sottoscrizione e include fino a 5 membri. Per team più grandi puoi contattarci per un'offerta dedicata.",
+    "Il piano Business prevede un unico abbonamento per un massimo di 10 membri.",
   "land.faqQ4": "I miei dati sono al sicuro?",
   "land.faqA4":
     "Usiamo connessioni sicure HTTPS e best practice lato server per autenticazione e protezione dati. Puoi esportare i dati quando vuoi.",
@@ -723,6 +724,7 @@ export const landingEn: Record<string, string> = {
   "land.prTitleMiddle": "for your ",
   "land.prMonthly": "Monthly",
   "land.prAnnual": "Annual",
+  "land.prPerYear": "billed once per year",
   "land.prSave20": "Save 20%",
   "land.prMostChosen": "Recommended",
   "land.prRedirecting": "Redirecting...",
@@ -766,13 +768,13 @@ export const landingEn: Record<string, string> = {
   "land.faqSubtitle": "Quick answers to the most common questions about plans, payments and security.",
   "land.faqQ1": "Can I change plan at any time?",
   "land.faqA1":
-    "Yes. You can switch from Starter to Pro or Team at any time. The upgrade applies immediately from the next billing cycle.",
+    "Open Billing in Settings and check the available options and effective date in the Stripe portal.",
   "land.faqQ2": "What happens if I cancel my subscription?",
   "land.faqA2":
     "You keep access until the end of the already-paid period. Afterwards, your profile returns to the Starter plan without losing core data.",
-  "land.faqQ3": "Does the Team plan include single billing?",
+  "land.faqQ3": "Does Business use a single subscription?",
   "land.faqA3":
-    "Yes. The Team plan is managed with a single subscription and includes up to 5 members. For larger teams contact us for a dedicated offer.",
+    "Business covers up to 10 members under one subscription.",
   "land.faqQ4": "Is my data safe?",
   "land.faqA4":
     "We use secure HTTPS connections and server-side best practices for authentication and data protection. You can export your data anytime.",

@@ -61,7 +61,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import AIPanel from "../../components/AIPanel";
 import PageCard from "../../components/PageCard";
 import { useUserData } from "../../hooks/useUserData";
-import { apiFetch } from "../../lib/api";
+import { currentAccount, localKey } from "../../lib/api";
 import { normalizeIconKey, resolvePageIcon } from "../../lib/pageIcons";
 import { getCatalogIcon } from "../../lib/lucideCatalog";
 import { useLanguage } from "../../lib/LanguageContext";
@@ -168,6 +168,8 @@ function DashboardContent() {
     subscription,
     loading,
     hasLoadedUserData,
+    pageSync,
+    loadError,
   } = useUserData();
 
   const activePageId = searchParams.get("page");
@@ -180,7 +182,7 @@ function DashboardContent() {
   useEffect(() => {
     const refresh = () => {
       try {
-        const raw = localStorage.getItem("taskly_tasks_v1");
+        const raw = localStorage.getItem(localKey("taskly_tasks_v1"));
         const list = raw ? JSON.parse(raw) : [];
         const active = Array.isArray(list) ? list.filter((t: any) => !t?.deleted) : [];
         setLiveOnboardingTasks(active.length);
@@ -205,11 +207,6 @@ function DashboardContent() {
   const [isIconMenuOpen, setIsIconMenuOpen] = useState(false);
   const [iconSearch, setIconSearch] = useState("");
   const [iconCategory, setIconCategory] = useState("All");
-  const syncedPageIdsRef = React.useRef<Record<string, { deleted?: boolean }>>({});
-  // Ultimo payload inviato per pagina (JSON): il flush invia solo ciò che è
-  // davvero cambiato, niente raffiche di N PUT a ogni modifica.
-  const lastSentRef = React.useRef<Map<string, string>>(new Map());
-  const pagesSyncedRef = React.useRef(false);
   const [isNestModalOpen, setIsNestModalOpen] = useState(false);
   const [mounted, setMounted] = useState(false);
   const [isTemplateGalleryOpen, setIsTemplateGalleryOpen] = useState(false);
@@ -257,7 +254,7 @@ function DashboardContent() {
     applyTheme(saved);
     try {
       const parsed = JSON.parse(
-        localStorage.getItem("dashboardOpenTabs") || "[]",
+        localStorage.getItem(localKey("dashboardOpenTabs")) || "[]",
       );
       if (Array.isArray(parsed)) {
         if (!localStorage.getItem("token")) {
@@ -739,7 +736,7 @@ function DashboardContent() {
       }
       if (prefs.notifMeetings) {
         try {
-          const raw = localStorage.getItem("meetings_data");
+          const raw = localStorage.getItem(localKey("meetings_data"));
           const list = raw ? JSON.parse(raw) : [];
           const today = new Date().toISOString().split("T")[0];
           const todays = (Array.isArray(list) ? list : []).filter(
@@ -1582,6 +1579,7 @@ function DashboardContent() {
       if (pageType === "notes") {
         return withChildren(
           <NotesView
+            key={effectivePage.id}
             title={title}
             data={
               effectivePage.data ||
@@ -1654,6 +1652,7 @@ function DashboardContent() {
       if (pageType === "empty") {
         return withChildren(
           <EmptyPageView
+            key={effectivePage.id}
             title={title}
             data={effectivePage.data || { text: "" }}
             setData={(nextData) => updatePageData(effectivePage.id, nextData)}
@@ -1682,7 +1681,7 @@ function DashboardContent() {
       let tasksCount = 0;
       let completedTasks = 0;
       try {
-        const raw = localStorage.getItem("taskly_tasks_v1");
+        const raw = localStorage.getItem(localKey("taskly_tasks_v1"));
         if (raw) {
           const list = JSON.parse(raw);
           if (Array.isArray(list)) {
@@ -1739,17 +1738,6 @@ function DashboardContent() {
     }
     return (
       <>
-        {saveError && (
-          <div className="mb-4 max-w-7xl mx-auto flex items-center justify-between gap-4 px-6 py-3 rounded-2xl bg-red-500/10 border border-red-500/25 text-sm font-bold text-red-500">
-            <span>{saveError}</span>
-            <button
-              onClick={() => setSaveError(null)}
-              className="text-red-400 hover:text-red-200 transition-colors"
-            >
-              <X size={16} />
-            </button>
-          </div>
-        )}
         {planNotice && (
           <div className="mb-4 max-w-7xl mx-auto flex items-center justify-between gap-4 px-6 py-3 rounded-2xl bg-(--accent-300)/10 border border-(--accent-300)/25 text-sm font-bold text-(--accent-300)">
             <span>{planNotice}</span>
@@ -1893,7 +1881,7 @@ const ensureTab = React.useCallback((page: any) => {
 
   useEffect(() => {
     localStorage.setItem(
-      "dashboardOpenTabs",
+      localKey("dashboardOpenTabs"),
       JSON.stringify(
         openTabs.map((tab) => ({
           id: tab.id,
@@ -1905,120 +1893,34 @@ const ensureTab = React.useCallback((page: any) => {
   }, [openTabs]);
 
   useEffect(() => {
-    if (!hasLoadedUserData) return;
-    const token = localStorage.getItem("token");
-    if (!token) return;
-
-    // First run after load: seed the "known" set with the server state so we
-    // never re-create pages that already exist.
-    if (!pagesSyncedRef.current) {
-      pagesSyncedRef.current = true;
-      const snapshot: Record<string, { deleted?: boolean }> = {};
-      (Array.isArray(pages) ? pages : []).forEach((p) => {
-        snapshot[String(p.id)] = { deleted: Boolean(p.deleted) };
-      });
-      syncedPageIdsRef.current = snapshot;
-      return;
+    if (!pageSync || pageSync.owner !== currentAccount()) return;
+    let active = true;
+    let delay = 2000;
+    let timer: ReturnType<typeof setTimeout>;
+    if (!pageSync.stage(pages)) {
+      setSaveError("Memoria locale piena. Tieni aperta la pagina fino al salvataggio.");
     }
-
-    const timeout = setTimeout(async () => {
-      try {
-        const cur = Array.isArray(pages) ? pages : [];
-        const byId = new Map(cur.map((p) => [String(p.id), p]));
-        const snapshot = syncedPageIdsRef.current;
-        const lastSent = lastSentRef.current;
-
-        // Hard-delete pages the client no longer holds (permanently removed)
-        Object.keys(snapshot).forEach((id) => {
-          if (byId.has(id)) return;
-          apiFetch(`/resources/pages/${id}`, { method: "DELETE" }).catch(() => {});
-          delete snapshot[id];
-          lastSent.delete(id);
-        });
-
-        // Upsert SOLO le pagine cambiate dall'ultimo flush via structured
-        // CRUD. Inviare tutte le pagine a ogni modifica causava raffiche di
-        // richieste (429) e banner rossi a ogni battitura.
-        const headers = { "Content-Type": "application/json" };
-        const changed = cur.filter((p) => {
-          try {
-            return lastSent.get(String(p.id)) !== JSON.stringify(p);
-          } catch {
-            return true;
-          }
-        });
-        if (changed.length === 0) {
-          setSaveError(null);
-          return;
-        }
-        let failed = 0;
-        await Promise.all(
-          changed.map(async (p) => {
-            const id = String(p.id);
-            const prev = snapshot[id];
-            const post = () =>
-              apiFetch("/resources/pages", {
-                method: "POST",
-                headers,
-                body: JSON.stringify(p),
-              });
-            const put = () =>
-              apiFetch(`/resources/pages/${id}`, {
-                method: "PUT",
-                headers,
-                body: JSON.stringify(p),
-              });
-            try {
-              let r = prev ? await put() : await post();
-              if (r.status === 404 && prev) {
-                // Pagina nota in locale ma mai creata sul server (es. creata
-                // offline o prima del login): la creo invece di fallire.
-                r = await post();
-              }
-              if (r.ok) {
-                snapshot[id] = { deleted: Boolean(p.deleted) };
-                try {
-                  lastSent.set(id, JSON.stringify(p));
-                } catch {}
-              } else {
-                failed += 1;
-                // Body non-JSON o status non-2xx: il create/update e' fallito.
-                console.error(
-                  `Persist page ${id} failed (${prev ? "PUT" : "POST"})`,
-                  r.status,
-                  await r.text().catch(() => ""),
-                );
-              }
-            } catch (e) {
-              failed += 1;
-              console.error(`Persist page ${id} threw`, e);
-            }
-          }),
-        );
-        // Un solo banner riepilogativo (auto-chiuso, vedi sotto), non uno per
-        // pagina; sparisce al primo flush tutto verde.
-        if (failed === 0) {
-          setSaveError(null);
-        } else {
-          setSaveError(
-            `Salvataggio non riuscito per ${failed} pagina${failed === 1 ? "" : "e"}. Riprovo automaticamente.`,
-          );
-        }
-      } catch (error) {
-        console.error("Error persisting pages:", error);
+    const save = async () => {
+      clearTimeout(timer);
+      await pageSync.flush();
+      if (!active) return;
+      if (pageSync.remaining) {
+        setSaveError("Modifiche non ancora salvate sul server. Riprovo automaticamente.");
+        timer = setTimeout(save, delay);
+        delay = Math.min(delay * 2, 60000);
+      } else {
+        setSaveError(null);
       }
-    }, 500);
-
-    return () => clearTimeout(timeout);
-  }, [pages, hasLoadedUserData]);
-
-  // Il banner di errore salvataggio si auto-chiude dopo pochi secondi: resta
-  // visibile il tempo di leggerlo, senza fissarsi in rosso permanente.
-  useEffect(() => {
-    if (!saveError) return;
-    const t = setTimeout(() => setSaveError(null), 8000);
-    return () => clearTimeout(t);
-  }, [saveError]);
+    };
+    if (!pageSync.remaining) return;
+    timer = setTimeout(save, 500);
+    window.addEventListener("online", save);
+    return () => {
+      active = false;
+      clearTimeout(timer);
+      window.removeEventListener("online", save);
+    };
+  }, [pages, pageSync]);
 
   // Closing a tab must also fix the URL when the closed tab is the active one,
   // otherwise we stay on a page whose tab no longer exists in the bar.
@@ -2054,7 +1956,15 @@ const ensureTab = React.useCallback((page: any) => {
     });
   };
 
-  /* Remove the early return for loading to show skeletons instead */
+  if (loadError) {
+    return (
+      <main className="min-h-screen grid place-content-center text-center gap-4">
+        <p role="alert">Non riesco a caricare il tuo spazio. Controlla la connessione o accedi di nuovo.</p>
+        <button onClick={() => window.location.reload()}>Riprova</button>
+        <Link href="/login">Accedi</Link>
+      </main>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-zinc-50 dark:bg-black">
@@ -2148,6 +2058,11 @@ const ensureTab = React.useCallback((page: any) => {
       <main
         className={`transition-all duration-300 ${shouldShowSidebar ? "md:pl-64 pl-0" : "pl-0"}`}
       >
+        {saveError && (
+          <div role="alert" className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[100] px-5 py-3 rounded-xl bg-red-700 text-sm text-white">
+            {saveError}
+          </div>
+        )}
         {/* Sticky Notion-style Compact Header — trasparente */}
         <div className="sticky top-0 z-50 h-13 border-b border-transparent bg-transparent px-3 sm:px-4 flex items-center justify-between gap-2">
           {/* Sinistra: Apri Sidebar (solo quando è chiusa: il chiudi vive

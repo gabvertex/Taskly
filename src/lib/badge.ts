@@ -19,6 +19,7 @@ export interface BadgeState {
 export interface ElectronBadgeAPI {
   platform: NodeJS.Platform;
   isElectron: boolean;
+  openExternal: (url: string) => Promise<void>;
   sendBadgeUpdate: (state: BadgeState) => void;
   showBadge: () => void;
   hideBadge: () => void;

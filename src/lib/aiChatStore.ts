@@ -1,7 +1,7 @@
 "use client";
 
 import { useSyncExternalStore } from "react";
-import { apiFetch } from "./api";
+import { apiFetch, localKey } from "./api";
 
 export type AIChatMessage = {
   role: "user" | "assistant";
@@ -26,7 +26,7 @@ export type AIAction =
 
 export type OnAction = (action: AIAction) => any;
 
-const STORAGE_KEY = "taskly_ai_chat_messages";
+const STORAGE_KEY = typeof window !== "undefined" ? localKey("taskly_ai_chat_messages") : "";
 
 // ─── Module-level singleton state ────────────────────────────────────────
 // All AIPanel instances (floating minichat, full-page chat, any route) share

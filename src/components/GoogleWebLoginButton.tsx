@@ -1,6 +1,6 @@
 "use client";
+import { navigateAfterAuth } from "../lib/api";
 import React, { useEffect, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
 import axios from "axios";
 
 function isElectron(): boolean {
@@ -44,7 +44,6 @@ export default function GoogleWebLoginButton({
   text?: "signup_with" | "continue_with";
   onError?: (message: string) => void;
 }) {
-  const router = useRouter();
   const [waiting, setWaiting] = useState(false);
   const [status, setStatus] = useState("");
   const cancelledRef = useRef(false);
@@ -95,7 +94,7 @@ export default function GoogleWebLoginButton({
               localStorage.setItem("refreshToken", res.data.refreshToken);
             }
             localStorage.setItem("user", JSON.stringify(res.data.user));
-            router.push("/dashboard");
+            navigateAfterAuth("/dashboard");
             return;
           }
         } catch (err: any) {

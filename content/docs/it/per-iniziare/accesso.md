@@ -6,7 +6,7 @@ order: 10
 route: "/login"
 tags: ["account", "accesso", "registrazione"]
 status: "stable"
-updated: "2026-10-05"
+updated: "2026-12-27"
 ---
 
 La pagina di accesso invia email e password al servizio di autenticazione. Se Google è configurato nell'app, puoi anche accedere con Google.
@@ -24,9 +24,14 @@ La pagina di accesso invia email e password al servizio di autenticazione. Se Go
 3. Se la richiesta riesce, Taskly memorizza i token di sessione nel browser e apre la dashboard.
 :::
 
-:::callout warning
-Il link **Password dimenticata?** nella schermata punta attualmente a `#` e non avvia un flusso di recupero password.
-:::
+## Recuperare la password
+
+1. Apri [Accedi](/login) e seleziona **Dimenticata?**. Su Windows usa la pagina che si apre nel browser.
+2. Inserisci l'email e seleziona **Invia link di recupero**.
+3. Apri il link ricevuto nello stesso browser utilizzato per la richiesta.
+4. Scegli una nuova password di almeno otto caratteri, salvala e accedi di nuovo.
+
+Se il link è scaduto, richiedine uno nuovo e usa l'ultima email ricevuta.
 
 ## Creare un account
 

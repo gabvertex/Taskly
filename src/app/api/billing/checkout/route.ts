@@ -1,59 +1,46 @@
 import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { getAuthUser } from "@/lib/server/auth";
-import { parseBody } from "@/lib/server/http";
+import { CHECKOUT_PLANS } from "@/lib/plans";
+import { getProfile } from "@/lib/server/db";
+import { parseBody, unauthorized } from "@/lib/server/http";
 import { APP_URL } from "@/lib/site";
 
 const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY;
 
-const PLAN_CONFIG: Record<
-  string,
-  { unitAmount: number; name: string; interval: "month" | "year" }
-> = {
-  pro_monthly: {
-    unitAmount: 5.99,
-    name: "Taskly Pro (Mensile)",
-    interval: "month",
-  },
-  pro_yearly: { unitAmount: 4.79, name: "Taskly Pro (Annuale)", interval: "month" },
-  team_monthly: {
-    unitAmount: 14.99,
-    name: "Taskly Team (Mensile)",
-    interval: "month",
-  },
-  team_yearly: {
-    unitAmount: 11.99,
-    name: "Taskly Team (Annuale)",
-    interval: "month",
-  },
-};
-
 export async function POST(request: NextRequest) {
-  const user = getAuthUser(request); // optional — anonymous checkout is allowed
+  const user = getAuthUser(request);
+  if (!user) return unauthorized();
 
   try {
     const body = await parseBody(request);
-    if (body === undefined) {
+    if (!body || typeof body !== "object") {
       return NextResponse.json({ message: "Invalid JSON body" }, { status: 400 });
     }
 
-    const { planId, email } = body as { planId?: string; email?: string };
+    const { planId } = body;
 
-    if (!STRIPE_SECRET_KEY) {
+    if (!STRIPE_SECRET_KEY || !process.env.STRIPE_WEBHOOK_SECRET) {
       return NextResponse.json(
-        { message: "Stripe non configurato: manca STRIPE_SECRET_KEY." },
+        { message: "Checkout non disponibile." },
         { status: 500 },
       );
     }
 
-    const plan = PLAN_CONFIG[planId || ""];
-    if (!plan) {
+    if (typeof planId !== "string" || !Object.hasOwn(CHECKOUT_PLANS, planId)) {
       return NextResponse.json(
         { message: "Piano non valido per il checkout." },
         { status: 400 },
       );
     }
 
+    const plan = CHECKOUT_PLANS[planId as keyof typeof CHECKOUT_PLANS];
+    const profile = await getProfile(user.id);
+    if (!profile) return unauthorized();
+    const subscription = profile.subscription;
+    if (subscription?.stripeSubscriptionId && !["canceled", "incomplete_expired"].includes(subscription.status)) {
+      return NextResponse.json({ message: "Gestisci il tuo abbonamento dalle impostazioni." }, { status: 409 });
+    }
     const stripe = new Stripe(STRIPE_SECRET_KEY);
 
     const session = await stripe.checkout.sessions.create({
@@ -66,24 +53,26 @@ export async function POST(request: NextRequest) {
             currency: "eur",
             product_data: { name: plan.name },
             recurring: { interval: plan.interval },
-            unit_amount: plan.unitAmount * 100,
+            unit_amount: plan.cents,
           },
         },
       ],
       success_url: `${APP_URL}/dashboard?checkout=success`,
-      cancel_url: `${APP_URL}/#pricing?checkout=cancel`,
-      customer_email: email || undefined,
+      cancel_url: `${APP_URL}/?checkout=cancel#pricing`,
+      ...(subscription?.stripeCustomerId
+        ? { customer: subscription.stripeCustomerId }
+        : { customer_email: profile.email || user.email }),
       allow_promotion_codes: true,
       billing_address_collection: "auto",
       metadata: {
-        planId: planId || "",
-        userId: user?.id || "",
+        planId,
+        userId: user.id,
       },
     });
 
     return NextResponse.json({ url: session.url });
   } catch (error) {
-    console.error("Checkout error:", error);
+    console.error("Checkout error:", (error as Error).name);
     return NextResponse.json(
       { message: "Errore durante la creazione del checkout." },
       { status: 500 },

@@ -1,6 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
+import { logout, navigateAfterAuth } from "../lib/api";
 import React, { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -194,12 +195,11 @@ export default function Navbar({
     };
   }, [mobileMenuOpen, isLanding]);
 
-  const handleLogout = () => {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
+  const handleLogout = async () => {
+    await logout();
     setUser(null);
     setDropdownOpen(false);
-    router.push("/login");
+    navigateAfterAuth("/login");
   };
 
   // Smooth-scroll to an in-page section for landing hash links

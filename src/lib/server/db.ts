@@ -16,25 +16,16 @@ const isUuid = (v: unknown): boolean =>
 // collection reads we loop over ranges until we have everything.
 const FETCH_PAGE_SIZE = 1000;
 
-type QueryBuilder = {
-  select: (cols: string) => any;
-  range: (from: number, to: number) => any;
-};
-
 async function fetchAll(
-  buildQuery: (sb: any) => any,
-  select: string,
-  filterFn?: (q: any) => any,
+  buildQuery: (sb: ReturnType<typeof getSupabase>) => {
+    range: (from: number, to: number) => PromiseLike<{ data: any[] | null; error: unknown }>;
+  },
 ): Promise<any[]> {
   const supabase = getSupabase();
   const out: any[] = [];
   let from = 0;
   while (true) {
-    let q = buildQuery(supabase)
-      .select(select)
-      .range(from, from + FETCH_PAGE_SIZE - 1);
-    if (filterFn) q = filterFn(q);
-    const { data, error } = await q;
+    const { data, error } = await buildQuery(supabase).range(from, from + FETCH_PAGE_SIZE - 1);
     if (error) throw error;
     out.push(...(data || []));
     if (!data || data.length < FETCH_PAGE_SIZE) break;
@@ -225,15 +216,16 @@ async function ensureProfile(user: any): Promise<void> {
   if (!user) return;
   const meta = user.user_metadata || {};
   const supabase = getSupabase();
-  await supabase.from("profiles").upsert(
+  const { error } = await supabase.from("profiles").upsert(
     {
       id: user.id,
       name: meta.name || (user.email ? user.email.split("@")[0] : ""),
       email: user.email,
       picture: meta.picture || null,
     },
-    { onConflict: "id" },
+    { onConflict: "id", ignoreDuplicates: true },
   );
+  if (error) throw error;
 }
 
 async function getProfile(userId: string) {
@@ -305,19 +297,12 @@ async function listTasks({
 }) {
   // Full read (sync endpoint): page through everything
   if (limit >= 100000) {
-    const rows = await fetchAll(
-      (sb: any) =>
-        sb
-          .from("tasks")
-          .eq(
-            workspaceId === "personal" ? "user_id" : "workspace_id",
-            workspaceId === "personal" ? userId : workspaceId,
-          )
-          .eq("workspace_id", workspaceId)
-          .order("created_at", { ascending: false }),
-      "*",
-      (q: any) => (status ? q.eq("status", status) : q),
-    );
+    const rows = await fetchAll((sb) => {
+      let query = sb.from("tasks").select("*").eq("workspace_id", workspaceId)
+        .order("created_at", { ascending: false }).order("id");
+      if (workspaceId === "personal") query = query.eq("user_id", userId);
+      return status ? query.eq("status", status) : query;
+    });
     return rows.map(mapTask);
   }
   const supabase = getSupabase();
@@ -446,26 +431,17 @@ async function deleteTask(userId: string, taskId: string) {
 
 // Full-replace sync used by POST /user/data
 async function replaceTasks(userId: string, tasks: any[]) {
-  const supabase = getSupabase();
-  await supabase.from("tasks").delete().eq("user_id", userId);
-  if (Array.isArray(tasks) && tasks.length > 0) {
-    const { error } = await supabase
-      .from("tasks")
-      .insert(tasks.map((t) => taskRowFromPayload(userId, t)));
-    if (error) throw error;
-  }
+  await replaceRows("tasks", userId, tasks.map((task) => taskRowFromPayload(userId, task)));
   return listAllTasks(userId);
 }
 
 // All tasks for a user, across every workspace (matches old Task.find({ userId }))
 async function listAllTasks(userId: string) {
   const rows = await fetchAll(
-    (sb: any) =>
-      sb
-        .from("tasks")
+    (sb) =>
+      sb.from("tasks").select("*")
         .eq("user_id", userId)
-        .order("created_at", { ascending: false }),
-    "*",
+        .order("created_at", { ascending: false }).order("id"),
   );
   return rows.map(mapTask);
 }
@@ -495,10 +471,16 @@ async function listWorkspacesForUser(userId: string) {
     .in("workspace_id", ids);
   if (mError) throw mError;
 
+  const memberIds = [...new Set((allMembers ?? []).map((member) => member.user_id))];
+  const { data: profiles, error: profileError } = await supabase.from("profiles")
+    .select("id,email").in("id", memberIds);
+  if (profileError) throw profileError;
+  const emails = new Map((profiles ?? []).map((profile) => [profile.id, profile.email]));
   const memberByWs: Record<string, any[]> = {};
   (allMembers || []).forEach((m: any) => {
     memberByWs[m.workspace_id] = memberByWs[m.workspace_id] || [];
     memberByWs[m.workspace_id].push({
+      email: emails.get(m.user_id),
       userId: m.user_id,
       role: m.role,
       joinedAt: m.joined_at,
@@ -525,11 +507,12 @@ async function createWorkspace(userId: string, { name, slug }: { name: string; s
     .select("*")
     .maybeSingle();
   if (error) throw error;
-  await supabase.from("workspace_members").insert({
+  const { error: ownerError } = await supabase.from("workspace_members").insert({
     workspace_id: data.id,
     user_id: userId,
     role: "owner",
   });
+  if (ownerError) throw ownerError;
   const { data: memberRows, error: mErr } = await supabase
     .from("workspace_members")
     .select("user_id, role, joined_at")
@@ -1095,45 +1078,45 @@ function pageRowFromPayload(userId: string, page: any, order: number) {
 
 async function listPages(userId: string) {
   const rows = await fetchAll(
-    (sb: any) =>
-      sb
-        .from("pages")
+    (sb) =>
+      sb.from("pages").select("*")
         .eq("user_id", userId)
-        .order("sort_order", { ascending: true }),
-    "*",
+        .order("sort_order", { ascending: true }).order("id"),
   );
   return rows.map(mapPage);
 }
 
-async function syncPages(userId: string, pages: any[]) {
-  const supabase = getSupabase();
-  const incoming = Array.isArray(pages) ? pages : [];
-
-  // Delete pages the client no longer has
-  if (incoming.length > 0) {
-    const keepIds = incoming.map((p) => String(p.id));
-    const { data: existing } = await supabase
-      .from("pages")
-      .select("id")
-      .eq("user_id", userId);
-    const toDelete = (existing || [])
-      .map((r: any) => r.id)
-      .filter((id: string) => !keepIds.includes(id));
-    if (toDelete.length > 0) {
-      await supabase
-        .from("pages")
-        .delete()
-        .in("id", toDelete)
-        .eq("user_id", userId);
-    }
-  }
-
-  if (incoming.length > 0) {
-    const rows = incoming.map((p, idx) => pageRowFromPayload(userId, p, idx));
-    const { error } = await supabase.from("pages").upsert(rows, {
-      onConflict: "user_id,id",
-    });
+// Scrivi prima di rimuovere i record assenti. Se il nuovo contenuto
+// viene rifiutato, la raccolta precedente rimane disponibile.
+async function replaceRows(
+  table: "tasks" | "pages" | "ideas" | "goals",
+  userId: string,
+  rows: Record<string, any>[],
+) {
+  const db = getSupabase();
+  const previous = await fetchAll((sb) =>
+    sb.from(table).select("id").eq("user_id", userId).order("id"),
+  );
+  if (rows.length) {
+    // Solo pagine, idee e obiettivi hanno la chiave composta (user_id,id).
+    const { error } = table === "tasks"
+      ? await db.from(table).insert(rows)
+      : await db.from(table).upsert(rows, { onConflict: "user_id,id" });
     if (error) throw error;
+  }
+  const keep = new Set(rows.map((row) => row.id));
+  const removed = previous.map((row) => row.id).filter((id) => !keep.has(id));
+  for (let i = 0; i < removed.length; i += 100) {
+    const { error } = await db.from(table).delete().eq("user_id", userId)
+      .in("id", removed.slice(i, i + 100));
+    if (error) throw error;
+  }
+}
+
+async function syncPages(userId: string, pages: any[]) {
+  // Conserva il comportamento storico: [] non svuota tutte le pagine.
+  if (pages.length) {
+    await replaceRows("pages", userId, pages.map((p, idx) => pageRowFromPayload(userId, p, idx)));
   }
   return listPages(userId);
 }
@@ -1141,21 +1124,23 @@ async function syncPages(userId: string, pages: any[]) {
 // -------- granular page CRUD (structured persistence) --------
 async function createPageRow(userId: string, page: any) {
   const supabase = getSupabase();
-  const { data: maxRow } = await supabase
+  const { data: maxRow, error: orderError } = await supabase
     .from("pages")
     .select("sort_order")
     .eq("user_id", userId)
     .order("sort_order", { ascending: false })
     .limit(1)
     .maybeSingle();
+  if (orderError) throw orderError;
   const order = (maxRow?.sort_order ?? -1) + 1;
   const { data, error } = await supabase
     .from("pages")
-    .insert(pageRowFromPayload(userId, page, order))
+    .upsert(pageRowFromPayload(userId, page, order), { onConflict: "user_id,id", ignoreDuplicates: true })
     .select("*")
     .maybeSingle();
   if (error) throw error;
-  return mapPage(data);
+  // Un POST ritentato dopo una risposta persa trova la riga già presente.
+  return data ? mapPage(data) : updatePageRow(userId, String(page.id), page);
 }
 
 async function updatePageRow(userId: string, id: string, patch: any) {
@@ -1307,63 +1292,45 @@ async function deleteIdeaRow(userId: string, id: string) {
 // ---------------------------------------------------------------------------
 async function listIdeas(userId: string) {
   const rows = await fetchAll(
-    (sb: any) =>
-      sb
-        .from("ideas")
+    (sb) =>
+      sb.from("ideas").select("*")
         .eq("user_id", userId)
-        .order("created_at", { ascending: false }),
-    "*",
+        .order("created_at", { ascending: false }).order("id"),
   );
   return rows.map(mapIdea);
 }
 
 async function replaceIdeas(userId: string, ideas: any[]) {
-  const supabase = getSupabase();
-  await supabase.from("ideas").delete().eq("user_id", userId);
-  if (Array.isArray(ideas) && ideas.length > 0) {
-    const { error } = await supabase.from("ideas").insert(
-      ideas.map((i) => ({
-        id: String(i.id || randomUUID()),
-        user_id: userId,
-        title: i.title,
-        category: i.category,
-        created_at: i.createdAt || new Date().toISOString(),
-      })),
-    );
-    if (error) throw error;
-  }
+  await replaceRows("ideas", userId, ideas.map((i) => ({
+    id: String(i.id || randomUUID()),
+    user_id: userId,
+    title: i.title,
+    category: i.category,
+    created_at: i.createdAt || new Date().toISOString(),
+  })));
   return listIdeas(userId);
 }
 
 async function listGoals(userId: string) {
   const rows = await fetchAll(
-    (sb: any) =>
-      sb
-        .from("goals")
+    (sb) =>
+      sb.from("goals").select("*")
         .eq("user_id", userId)
-        .order("created_at", { ascending: false }),
-    "*",
+        .order("created_at", { ascending: false }).order("id"),
   );
   return rows.map(mapGoal);
 }
 
 async function replaceGoals(userId: string, goals: any[]) {
-  const supabase = getSupabase();
-  await supabase.from("goals").delete().eq("user_id", userId);
-  if (Array.isArray(goals) && goals.length > 0) {
-    const { error } = await supabase.from("goals").insert(
-      goals.map((g) => ({
-        id: String(g.id || randomUUID()),
-        user_id: userId,
-        title: g.title,
-        description: g.description,
-        completed: Boolean(g.completed),
-        sub_goals: g.subGoals || [],
-        created_at: g.createdAt || new Date().toISOString(),
-      })),
-    );
-    if (error) throw error;
-  }
+  await replaceRows("goals", userId, goals.map((g) => ({
+    id: String(g.id || randomUUID()),
+    user_id: userId,
+    title: g.title,
+    description: g.description,
+    completed: Boolean(g.completed),
+    sub_goals: g.subGoals || [],
+    created_at: g.createdAt || new Date().toISOString(),
+  })));
   return listGoals(userId);
 }
 

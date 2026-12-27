@@ -1,5 +1,7 @@
 "use client";
 
+import { apiFetch, getAuthToken } from "../lib/api";
+import { CHECKOUT_PLANS } from "../lib/plans";
 import { useLanguage } from "../lib/LanguageContext";
 import React, { useState } from "react";
 import { useRouter } from "next/navigation";
@@ -8,7 +10,8 @@ import { Check, Zap, Star, ShieldCheck, ArrowRight, Building2 } from "lucide-rea
 const PricingCard = ({ 
   title, 
   price, 
-  period, 
+  period,
+  annualTotal = "",
   description, 
   features, 
   buttonText,    
@@ -52,6 +55,7 @@ const PricingCard = ({
         ) : null}
       </div>
 
+      {annualTotal && <p className="mb-5 text-sm">{annualTotal} € {t("land.prPerYear")}</p>}
       <div className="flex-1 space-y-3 mb-6">
         {features.map((feature, idx) => (
           <div key={idx} className="flex items-start gap-3">
@@ -84,6 +88,7 @@ const PricingCard = ({
 function Pricing() {
   const { t, tWith } = useLanguage();
   const router = useRouter();
+  const formatPrice = (cents: number) => (cents / 100).toFixed(2);
   const [isAnnual, setIsAnnual] = useState(false);
   const [loadingPlan, setLoadingPlan] = useState(null);
 
@@ -98,20 +103,16 @@ function Pricing() {
       return;
     }
 
+    if (!getAuthToken()) {
+      router.push("/login?next=pricing");
+      return;
+    }
     setLoadingPlan(plan.checkoutPlanId);
     try {
-      const user = JSON.parse(localStorage.getItem("user") || "null");
-      const token = localStorage.getItem("token");
-      const response = await fetch("/api/billing/checkout", {
+      const response = await apiFetch("/billing/checkout", {
         method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
-        },
-        body: JSON.stringify({
-          planId: plan.checkoutPlanId,
-          email: user?.email,
-        }),
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ planId: plan.checkoutPlanId }),
       });
 
       const data = await response.json();
@@ -154,7 +155,8 @@ function Pricing() {
     {
       title: "Pro",
       description: t("land.prProDesc"),
-      price: isAnnual ? "4.79" : "5.99",
+      price: formatPrice(isAnnual ? CHECKOUT_PLANS.pro_yearly.cents / 12 : CHECKOUT_PLANS.pro_monthly.cents),
+      annualTotal: isAnnual ? formatPrice(CHECKOUT_PLANS.pro_yearly.cents) : "",
       period: t("land.prPeriodMonth"),
       icon: Zap,
       features: [
@@ -173,7 +175,8 @@ function Pricing() {
     {
       title: "Business",
       description: t("land.prBizDesc"),
-      price: isAnnual ? "11.99" : "14.99",
+      price: formatPrice(isAnnual ? CHECKOUT_PLANS.team_yearly.cents / 12 : CHECKOUT_PLANS.team_monthly.cents),
+      annualTotal: isAnnual ? formatPrice(CHECKOUT_PLANS.team_yearly.cents) : "",
       period: t("land.prPeriodMonth"),
       icon: ShieldCheck,
       features: [
@@ -188,7 +191,7 @@ function Pricing() {
     {
       title: "Enterprise",
       description: t("land.prEntDesc"),
-      price: "Contattaci",
+      price: t("land.prCustomLink"),
       period: "",
       icon: Building2,
       features: [
@@ -229,11 +232,12 @@ function Pricing() {
               !isAnnual ? "text-gray-900 dark:text-white" : "text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
             }`}
           >
-            {t("views.tasksMonthly")}
+            {t("land.prMonthly")}
           </button>
           <button
             type="button"
             role="switch"
+            aria-label={t("land.prAnnual")}
             aria-checked={isAnnual}
             onClick={() => setIsAnnual(!isAnnual)}
             className={`group relative w-16 h-9 rounded-full p-1 cursor-pointer shrink-0 transition-all duration-300 focus-visible:outline-2 focus-visible:outline-(--accent) focus-visible:outline-offset-2 ${
@@ -260,7 +264,7 @@ function Pricing() {
                 isAnnual ? "text-gray-900 dark:text-white" : "text-gray-400 hover:text-gray-600 dark:hover:text-gray-300"
               }`}
             >
-              {t("views.goalsAnnual")}
+              {t("land.prAnnual")}
             </span>
             <span className="px-2.5 py-1 rounded-full bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-[10px] font-black uppercase tracking-tight">
               {t("land.prSave20")}

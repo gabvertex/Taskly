@@ -170,7 +170,7 @@ export function useOnboarding() {
       const legacyDone = localStorage.getItem("taskly_onboarding_completed") === "true";
       const legacyUse = localStorage.getItem("taskly_user_usecase");
       if (localStorage.getItem(KEY) || !(legacyDone || legacyUse)) return;
-      const base = read();
+      const base = { ...read() };
       base.completed = legacyDone || base.completed;
       if (legacyUse === "work" || legacyUse === "study" || legacyUse === "personal") base.useCase = legacyUse;
       base.dismissedChecklist = localStorage.getItem("taskly_hide_checklist") === "true";
