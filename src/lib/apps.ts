@@ -1,6 +1,6 @@
 /** Link e metadati delle app Taskly (desktop + mobile). */
 
-export const GITHUB_REPO = "gabrieleforestieri0912-lab/Taskly";
+export const GITHUB_REPO = "gabvertex/Taskly";
 
 export const DESKTOP_VERSION = "0.1.0";
 
