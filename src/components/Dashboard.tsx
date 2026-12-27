@@ -467,7 +467,7 @@ export default function Dashboard({
     totalItems > 0 ? Math.round((totalCompleted / totalItems) * 100) : 0;
 
   const highPriorityTasks = safeTasks
-    .filter((t) => t && t.priority === "Alta" && t.status !== "done")
+    .filter((t) => t && ["Alta", "urgent", "high"].includes(t.priority) && t.status !== "done")
     .slice(0, 5);
   const recentIdeas = safeIdeas.slice(0, 4);
   const activeGoals = safeGoals.filter((g) => g && !g.completed).slice(0, 3);

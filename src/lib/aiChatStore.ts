@@ -493,13 +493,18 @@ export function createAIChatController(opts: {
         const outcomes: string[] = [];
         for (const a of result.actions.slice(0, 5)) {
           try {
+            const details = String(a.payload?.pageLabel || a.payload?.label || a.payload?.title || a.payload?.pageId || a.payload?.id || "");
+            if (!window.confirm("Applicare la modifica proposta da Taskly AI?\n" + a.type + " · " + details.slice(0, 140))) {
+              outcomes.push("Modifica annullata.");
+              continue;
+            }
             const r = await Promise.resolve(onAction(a));
             if (r?.message) outcomes.push(r.message);
           } catch (e: any) {
             outcomes.push(`Errore: ${e?.message || "azione fallita"}`);
           }
         }
-        if (outcomes.length) suffix = `\n\n✅ ${outcomes.join("\n✅ ")}`;
+        if (outcomes.length) suffix = `\n\n${outcomes.join("\n")}`;
       }
       const reply = `${result.message || "Fatto."}${suffix}`;
       setState({ isStreaming: false });

@@ -2,11 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import {
   getProfile,
   listPages,
-  syncPages,
   listAllTasks,
   listGoals,
   listIdeas,
-  replaceTasks,
   replaceGoals,
   replaceIdeas,
 } from "@/lib/server/db";
@@ -82,22 +80,10 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    // Plan enforcement: reject writes that exceed the plan's page limit.
-    let plan: any = null;
-    if (pages !== undefined && Array.isArray(pages)) {
-      const profile = await getProfile(user.id);
-      plan = getPlan(profile?.subscription || {});
-      if (plan.maxPages !== null && pages.length > plan.maxPages) {
-        return NextResponse.json(
-          {
-            message: "Limite del piano superato",
-            error: "plan_limit_reached",
-            plan,
-            limit: plan.maxPages,
-          },
-          { status: 403 },
-        );
-      }
+    // Le app aggiornano pagine e attività con revisioni per singola risorsa.
+    // Una vecchia copia completa cancellerebbe modifiche su altri dispositivi.
+    if (tasks !== undefined || pages !== undefined) {
+      return NextResponse.json({ error: "use_resource_routes" }, { status: 409 });
     }
 
     if (plannerMeta && typeof plannerMeta === "object") {
@@ -109,23 +95,18 @@ export async function POST(request: NextRequest) {
     // Full-replace sync for tasks / goals / ideas (only when provided)
     const [updatedTasks, updatedGoals, updatedIdeas, updatedPages] =
       await Promise.all([
-        tasks !== undefined
-          ? replaceTasks(user.id, tasks as never[])
-          : listAllTasks(user.id),
+        listAllTasks(user.id),
         goals !== undefined
           ? replaceGoals(user.id, goals as never[])
           : listGoals(user.id),
         ideas !== undefined
           ? replaceIdeas(user.id, ideas as never[])
           : listIdeas(user.id),
-        pages !== undefined
-          ? syncPages(user.id, pages as never[])
-          : listPages(user.id),
+        listPages(user.id),
       ]);
 
     return NextResponse.json({
       message: "Data updated successfully",
-      plan,
       tasks: updatedTasks,
       goals: updatedGoals,
       ideas: updatedIdeas,

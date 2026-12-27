@@ -2117,7 +2117,7 @@ export default function NotesView({
             <>
               <div className="space-y-0.5">
                 <AnimatePresence>
-                  {renumberedBlocks.map((block, index) => (
+                  {renumberedBlocks.map((block, index) => block.deleted ? null : (
                     <BlockItem
                       key={block.id}
                       block={block}

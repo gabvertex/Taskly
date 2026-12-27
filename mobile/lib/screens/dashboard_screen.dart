@@ -43,7 +43,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
   Future<void> _loadData() async {
     try {
       final data = await Api.instance.getUserData();
-      final tasks = (data['tasks'] as List?) ?? <dynamic>[];
+      final tasks = (await Api.instance.taskFeed()) as List;
       final pages = (data['pages'] as List?) ?? <dynamic>[];
       final goals = (data['goals'] as List?) ?? <dynamic>[];
       if (!mounted) return;
@@ -125,7 +125,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
             ),
             // Nuova pagina
             Padding(
-              padding: const EdgeInsets.only(top: 24, bottom: 12, left: 24, right: 24),
+              padding: const EdgeInsets.only(
+                top: 24,
+                bottom: 12,
+                left: 24,
+                right: 24,
+              ),
               child: Text(
                 t('newPage'),
                 style: TextStyle(
@@ -185,7 +190,12 @@ class _DashboardScreenState extends State<DashboardScreen> {
             // Attività in corso
             if (_recentTasks.isNotEmpty) ...[
               Padding(
-                padding: const EdgeInsets.only(top: 24, bottom: 12, left: 24, right: 24),
+                padding: const EdgeInsets.only(
+                  top: 24,
+                  bottom: 12,
+                  left: 24,
+                  right: 24,
+                ),
                 child: Text(
                   '${t('tasks')} (${t('inProgress')})',
                   style: TextStyle(
@@ -219,9 +229,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                   shape: BoxShape.circle,
                                   color: task['status'] == 'done'
                                       ? colors.success
-                                      : task['status'] == 'inprogress'
-                                          ? colors.warning
-                                          : colors.textTertiary,
+                                      : task['status'] == 'in_progress'
+                                      ? colors.warning
+                                      : colors.textTertiary,
                                 ),
                               ),
                               const SizedBox(width: 12),

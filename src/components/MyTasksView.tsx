@@ -38,26 +38,24 @@ import {
   PRIORITY_COLORS,
   formatDeadlineItalian,
   parseNaturalDate,
-  loadTasksFromStorage,
-  saveTasksToStorage,
   loadTaskPreferences,
   saveTaskPreferences,
   softDeleteTaskLocal,
 } from "../lib/taskModel";
+import { localDay, type FeedTask } from "../lib/taskFeed";
 import { track } from "../lib/activity";
 import { trackOnboardingEvent } from "../hooks/useOnboarding";
 import { useLanguage } from "../lib/LanguageContext";
 
 interface MyTasksViewProps {
+  tasks: FeedTask[];
+  updateTasks: React.Dispatch<React.SetStateAction<FeedTask[]>>;
   allPages?: any[];
   onNavigateToPage?: (pageId: string) => void;
 }
 
-export default function MyTasksView({ allPages = [], onNavigateToPage }: MyTasksViewProps) {
+export default function MyTasksView({ tasks, updateTasks, allPages = [], onNavigateToPage }: MyTasksViewProps) {
   const { t, tWith, language } = useLanguage();
-  // Tasks state
-  const [tasks, setTasks] = useState<Task[]>(loadTasksFromStorage);
-
   // Preferences & Filters state
   const [prefs, setPrefs] = useState<TaskPreferences>(loadTaskPreferences);
   const [collapsedGroups, setCollapsedGroups] = useState<Record<string, boolean>>({});
@@ -87,30 +85,6 @@ export default function MyTasksView({ allPages = [], onNavigateToPage }: MyTasks
   // Filter dropdown toggle
   const [showFilterMenu, setShowFilterMenu] = useState(false);
   const filterMenuRef = useRef<HTMLDivElement | null>(null);
-
-  // Sincronizza le modifiche della dashboard e delle altre schede.
-  useEffect(() => {
-
-    const handleTasksUpdated = (e: any) => {
-      if (e.detail && Array.isArray(e.detail)) {
-        setTasks(e.detail);
-      }
-    };
-    window.addEventListener("taskly-tasks-updated", handleTasksUpdated);
-    const reload = () => setTasks(loadTasksFromStorage());
-    window.addEventListener("storage", reload);
-    return () => {
-      window.removeEventListener("taskly-tasks-updated", handleTasksUpdated);
-      window.removeEventListener("storage", reload);
-    };
-  }, []);
-
-  // Sync to storage when tasks change
-  const updateTasks = useCallback((nextTasks: Task[] | ((prev: Task[]) => Task[])) => {
-    const updated = typeof nextTasks === "function" ? nextTasks(loadTasksFromStorage()) : nextTasks;
-    saveTasksToStorage(updated);
-    setTasks(updated);
-  }, []);
 
   // Update preferences & persist
   const updatePrefs = useCallback((next: Partial<TaskPreferences>) => {
@@ -225,7 +199,7 @@ export default function MyTasksView({ allPages = [], onNavigateToPage }: MyTasks
           noDate.push(t);
           return;
         }
-        const d = new Date(t.deadline);
+        const d = new Date(t.deadline + "T12:00:00");
         d.setHours(0, 0, 0, 0);
         if (d.getTime() < today.getTime() && t.status !== "done") {
           overdue.push(t);
@@ -355,7 +329,7 @@ export default function MyTasksView({ allPages = [], onNavigateToPage }: MyTasks
       if (!trimmed) return;
 
       const { title, deadline } = parseNaturalDate(trimmed);
-      const todayYMD = new Date().toISOString().split("T")[0];
+      const todayYMD = localDay();
 
       let initialDeadline = deadline || defaultOverrides.deadline;
       if (!initialDeadline && defaultOverrides.deadline === undefined) {
@@ -366,7 +340,7 @@ export default function MyTasksView({ allPages = [], onNavigateToPage }: MyTasks
       }
 
       const newTask: Task = {
-        id: `task_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        id: crypto.randomUUID(),
         title: title || trimmed,
         status: defaultOverrides.status || "todo",
         priority: defaultOverrides.priority || "medium",
@@ -1079,7 +1053,7 @@ export default function MyTasksView({ allPages = [], onNavigateToPage }: MyTasks
                           let override: Partial<Task> = {};
                           if (prefs.groupBy === "deadline") {
                             if (group.id === "today") {
-                              override.deadline = new Date().toISOString().split("T")[0];
+                              override.deadline = localDay();
                             }
                           } else if (prefs.groupBy === "priority") {
                             override.priority = group.id as TaskPriority;
@@ -1245,6 +1219,7 @@ export default function MyTasksView({ allPages = [], onNavigateToPage }: MyTasks
                       {t("views.mtGrpProject")}
                     </span>
                     <select
+                      disabled={!!activeDetailTask.sourcePage}
                       value={activeDetailTask.project || ""}
                       onChange={(e) => {
                         const projId = e.target.value;

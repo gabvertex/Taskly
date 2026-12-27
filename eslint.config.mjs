@@ -19,6 +19,7 @@ const eslintConfig = defineConfig([
     "desktop/main.js",
     "desktop/preload.js",
     "desktop/server/**/*.js",
+    "desktop/server-dist/**",
   ]),
 ]);
 

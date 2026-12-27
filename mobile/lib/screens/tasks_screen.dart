@@ -7,7 +7,7 @@ import '../services/api_client.dart';
 import '../utils/ui.dart';
 import '../widgets/screen_header.dart';
 
-const _statuses = ['todo', 'inprogress', 'done'];
+const _statuses = ['todo', 'in_progress', 'done'];
 
 const _priorityColors = {
   'low': Color(0xFF6B7280),
@@ -44,17 +44,22 @@ class _TasksScreenState extends State<TasksScreen> {
     super.dispose();
   }
 
+  void _notifyError() {
+    if (!mounted) return;
+    final t = context.read<LanguageProvider>().t;
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(SnackBar(content: Text(t('error'))));
+  }
+
   Future<void> _loadTasks() async {
     try {
-      // Il backend richiede lo `workspace` (default 'personal').
-      final params = <String, dynamic>{'workspace': 'personal'};
-      if (_filter != 'all') params['status'] = _filter;
-      final data = await Api.instance.listTasks(params);
+      final data = await Api.instance.taskFeed();
       final list = _extractList(data, 'tasks');
       if (!mounted) return;
       setState(() => _tasks = list);
     } catch (_) {
-      // nessuna azione
+      _notifyError();
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -78,15 +83,16 @@ class _TasksScreenState extends State<TasksScreen> {
   Future<void> _toggleStatus(Map<String, dynamic> task) async {
     final current = task['status'] as String? ?? 'todo';
     final next = current == 'todo'
-        ? 'inprogress'
-        : current == 'inprogress'
-            ? 'done'
-            : 'todo';
+        ? 'in_progress'
+        : current == 'in_progress'
+        ? 'done'
+        : 'todo';
     try {
-      await Api.instance.updateTask(task['_id'] as String, {'status': next});
+      await Api.instance.changeFeedTask(task, status: next);
       await _loadTasks();
     } catch (_) {
-      // nessuna azione
+      await _loadTasks();
+      _notifyError();
     }
   }
 
@@ -101,10 +107,11 @@ class _TasksScreenState extends State<TasksScreen> {
     );
     if (!ok) return;
     try {
-      await Api.instance.deleteTask(task['_id'] as String);
+      await Api.instance.changeFeedTask(task, deleted: true);
       await _loadTasks();
     } catch (_) {
-      // nessuna azione
+      await _loadTasks();
+      _notifyError();
     }
   }
 
@@ -112,7 +119,7 @@ class _TasksScreenState extends State<TasksScreen> {
     switch (status) {
       case 'todo':
         return t('todo');
-      case 'inprogress':
+      case 'in_progress':
         return t('inProgress');
       case 'done':
         return t('done');
@@ -323,10 +330,7 @@ class _TasksScreenState extends State<TasksScreen> {
 /// Bottom sheet per creare una nuova attività.
 /// Widget stateful dedicato così lo spinner si aggiorna correttamente.
 class _AddTaskSheet extends StatefulWidget {
-  const _AddTaskSheet({
-    required this.titleController,
-    required this.onCreate,
-  });
+  const _AddTaskSheet({required this.titleController, required this.onCreate});
 
   final TextEditingController titleController;
   final Future<void> Function(String title) onCreate;
@@ -459,7 +463,7 @@ class _TaskCard extends StatelessWidget {
     final done = task['status'] == 'done';
     final priority = task['priority'] as String?;
     final priorityColor = priority != null ? _priorityColors[priority] : null;
-    final dueDate = task['dueDate'];
+    final dueDate = task['deadline'];
 
     return GestureDetector(
       onTap: onTap,
@@ -521,16 +525,13 @@ class _TaskCard extends StatelessWidget {
                       padding: const EdgeInsets.only(top: 2),
                       child: Text(
                         t(priority),
-                        style: TextStyle(
-                          color: priorityColor,
-                          fontSize: 11,
-                        ),
+                        style: TextStyle(color: priorityColor, fontSize: 11),
                       ),
                     ),
                 ],
               ),
             ),
-            if (dueDate != null)
+            if (dueDate != null && dueDate != '')
               Text(
                 formatDate(dueDate),
                 style: TextStyle(color: colors.textTertiary, fontSize: 11),
@@ -581,10 +582,7 @@ class _KanbanCard extends StatelessWidget {
             if (priority != null && priorityColor != null) ...[
               const SizedBox(height: 6),
               Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 6,
-                  vertical: 2,
-                ),
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
                 decoration: BoxDecoration(
                   color: priorityColor.withValues(alpha: 0.12),
                   borderRadius: BorderRadius.circular(4),

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo } from "react";
 import {
   Trash2,
   RotateCw,
@@ -14,11 +14,10 @@ import {
   Folder,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
-import { Task, loadTasksFromStorage, saveTasksToStorage } from "../lib/taskModel";
+import { Task } from "../lib/taskModel";
 import {
   TrashItemType,
   buildTrashItems,
-  purgeExpiredTasks,
   restoreTaskValue,
 } from "../lib/trashUtils";
 import { formatRelativeTime } from "../lib/formatRelative";
@@ -29,7 +28,8 @@ interface TrashViewProps {
   onRestorePage: (pageId: string) => void;
   onPermanentlyDeletePage: (pageId: string) => void;
   onEmptyTrashPages: () => void;
-  onPurgeExpiredPages?: () => void;
+  tasks: Task[];
+  setTasks: (tasks: Task[]) => void;
 }
 
 export default function TrashView({
@@ -37,7 +37,8 @@ export default function TrashView({
   onRestorePage,
   onPermanentlyDeletePage,
   onEmptyTrashPages,
-  onPurgeExpiredPages,
+  tasks,
+  setTasks,
 }: TrashViewProps) {
   const { t, tWith, language } = useLanguage();
   // Parola di conferma per "Svuota cestino", in lingua UI.
@@ -46,37 +47,6 @@ export default function TrashView({
   const [filterType, setFilterType] = useState<"all" | TrashItemType>("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [sortDir, setSortDir] = useState<"desc" | "asc">("desc");
-
-  // Tasks in trash (single source of truth via storage + event sync)
-  const [tasks, setTasks] = useState<Task[]>(() => loadTasksFromStorage());
-
-  useEffect(() => {
-    const sync = () => {
-      try {
-        setTasks(loadTasksFromStorage());
-      } catch {}
-    };
-    sync();
-    // Auto-pulizia task oltre 30 giorni ad ogni apertura del cestino
-    try {
-      const current = loadTasksFromStorage();
-      const { kept, purgedIds } = purgeExpiredTasks(current);
-      if (purgedIds.length > 0) {
-        saveTasksToStorage(kept);
-        setTasks(kept);
-      }
-    } catch {}
-    try {
-      onPurgeExpiredPages && onPurgeExpiredPages();
-    } catch {}
-    window.addEventListener("taskly-tasks-updated", sync);
-    window.addEventListener("storage", sync);
-    return () => {
-      window.removeEventListener("taskly-tasks-updated", sync);
-      window.removeEventListener("storage", sync);
-    };
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
 
   // Confirm dialogs
   const [confirmDeleteId, setConfirmDeleteId] = useState<{
@@ -120,14 +90,12 @@ export default function TrashView({
       t.id === taskId ? restoreTaskValue(t) : t,
     );
     setTasks(nextTasks);
-    saveTasksToStorage(nextTasks);
   };
 
   // Permanently delete task
   const handlePermanentDeleteTask = (taskId: string) => {
     const nextTasks = tasks.filter((t) => t.id !== taskId);
     setTasks(nextTasks);
-    saveTasksToStorage(nextTasks);
     setConfirmDeleteId(null);
   };
 
@@ -137,7 +105,6 @@ export default function TrashView({
     onEmptyTrashPages();
     const nextTasks = tasks.filter((t) => !t.deleted);
     setTasks(nextTasks);
-    saveTasksToStorage(nextTasks);
     setShowEmptyConfirm(false);
     setEmptyConfirmText("");
   };

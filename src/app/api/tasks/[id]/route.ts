@@ -36,7 +36,8 @@ export async function PUT(
       return NextResponse.json({ error: "invalid_json" }, { status: 400 });
     }
     const { id } = await params;
-    const t = await updateTask(user.id, id, body);
+    const t = await updateTask(user.id, id, body, request.headers.get("if-match"));
+    if (!t && request.headers.has("if-match")) return NextResponse.json({ error: "conflict" }, { status: 409 });
     if (!t) return NextResponse.json({ error: "not_found" }, { status: 404 });
     return NextResponse.json(t);
   } catch (e) {
@@ -58,10 +59,11 @@ export async function DELETE(
 
   try {
     const { id } = await params;
-    const deleted = await deleteTask(user.id, id);
+    const deleted = await deleteTask(user.id, id, request.headers.get("if-match"));
     if (!deleted) return NextResponse.json({ error: "not_found" }, { status: 404 });
     return NextResponse.json({ ok: true });
   } catch (e) {
+    if (e instanceof Error && e.message === "conflict") return NextResponse.json({ error: "conflict" }, { status: 409 });
     if (e instanceof Error && e.message === "workspace_delete_forbidden") {
       return NextResponse.json({ error: "workspace_delete_forbidden" }, { status: 403 });
     }

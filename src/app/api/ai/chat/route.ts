@@ -17,7 +17,7 @@ Regole azioni:
 - Usa "actions" SOLO se l'utente chiede di creare/modificare/spostare/eliminare qualcosa. Per riassunti e domande, niente JSON.
 - Max 5 azioni. pageLabel o pageId devono corrispondere a una pagina del contesto (l'id è preferibile).
 - "append_text" aggiunge un paragrafo; "add_task"/"add_goal" aggiungono elementi veri (non solo testo).
-- "update_page" modifica titolo/icona/tipo; "move_page" sposta la pagina sotto un'altra (parentId=null per il livello principale, parentLabel accettato in alternativa); "delete_page" sposta nel cestino (reversibile); "restore_page" ripristina dal cestino; "permanently_delete_page" elimina per sempre (usala SOLO se l'utente lo chiede esplicitamente).
+- "update_page" modifica titolo/icona/tipo; "move_page" sposta la pagina sotto un'altra (parentId=null per il livello principale, parentLabel accettato in alternativa); "delete_page" sposta nel cestino (reversibile); "restore_page" ripristina dal cestino. Per eliminare definitivamente rimanda al cestino.
 - Prima di eliminare chiedi conferma se la richiesta è ambigua; se l'utente ha detto chiaramente "elimina", esegui subito.
 - Scrivi SEMPRE prima un testo leggibile per l'utente, poi il blocco JSON.`;
 
@@ -39,7 +39,7 @@ function extractActions(raw: string): { clean: string; actions: any[] } {
     if (start === -1 || end === -1) return { clean: raw.replace(/```json[\s\S]*?```/gi, "").trim(), actions: [] };
     const parsed = JSON.parse(candidate.slice(start, end));
     const list = Array.isArray(parsed.actions) ? parsed.actions : parsed.action ? [parsed.action] : [];
-    const allowed = new Set(["append_text", "add_task", "add_goal", "create_page", "update_page", "move_page", "delete_page", "restore_page", "permanently_delete_page", "insert_page_text", "update_page_content", "add_block"]);
+    const allowed = new Set(["append_text", "add_task", "add_goal", "create_page", "update_page", "move_page", "delete_page", "restore_page", "insert_page_text", "update_page_content", "add_block"]);
     const actions = list
       .filter((a: any) => a && allowed.has(a.type) && a.payload && typeof a.payload === "object")
       .slice(0, 5);
@@ -49,7 +49,7 @@ function extractActions(raw: string): { clean: string; actions: any[] } {
       if (a.type === "update_page_content") return { type: "append_text", payload: { pageId: a.payload.id, pageLabel: a.payload.pageLabel, text: a.payload.content } };
       return a;
     });
-    const clean = raw.replace(/```json[\s\S]*?```/gi, "").trim() || "Fatto! Ho aggiornato le tue pagine.";
+    const clean = raw.replace(/```json[\s\S]*?```/gi, "").trim() || "Ho preparato le modifiche.";
     return { clean, actions: normalized };
   } catch {
     return { clean: raw.replace(/```json[\s\S]*?```/gi, "").trim(), actions: [] };
@@ -123,7 +123,7 @@ export async function POST(request: NextRequest) {
   } catch (err: any) {
     // Niente risposte preimpostate: se xKiro fallisce, il client mostra
     // l'errore reale invece di un fallback finto.
-    console.error("AI chat xKiro error:", err?.message || err);
+    console.error("AI chat provider unavailable");
     const missingKey = err?.message?.includes("Missing XKIRO_API_KEY");
     const status = missingKey ? 500 : 502;
     return NextResponse.json(
@@ -131,7 +131,7 @@ export async function POST(request: NextRequest) {
         message: "",
         error: missingKey
           ? "Chiave AI non configurata sul server (XKIRO_API_KEY mancante)."
-          : err?.message || "AI non disponibile",
+          : "AI non disponibile",
       },
       { status },
     );

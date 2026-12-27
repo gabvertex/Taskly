@@ -12,6 +12,9 @@ export async function POST(request: NextRequest) {
   const user = getAuthUser(request);
   if (!user) return unauthorized();
 
+  if (process.env.NEXT_PUBLIC_ENABLE_CHECKOUT !== "true") {
+    return NextResponse.json({ message: "Durante la beta è disponibile il piano gratuito." }, { status: 503 });
+  }
   try {
     const body = await parseBody(request);
     if (!body || typeof body !== "object") {
@@ -45,6 +48,7 @@ export async function POST(request: NextRequest) {
 
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",
+      subscription_data: { metadata: { userId: user.id, planId } },
       payment_method_types: ["card"],
       line_items: [
         {
@@ -68,7 +72,7 @@ export async function POST(request: NextRequest) {
         planId,
         userId: user.id,
       },
-    });
+    }, { idempotencyKey: `checkout-${user.id}-${planId}-${Math.floor(Date.now() / 60000)}` });
 
     return NextResponse.json({ url: session.url });
   } catch (error) {

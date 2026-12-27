@@ -1,0 +1,10 @@
+{
+  "extends": "./tsconfig.electron.json",
+  "compilerOptions": {
+    "rootDir": "server",
+    "outDir": "server-dist",
+    "moduleDetection": "force",
+    "strict": false
+  },
+  "include": ["server/**/*.ts"]
+}

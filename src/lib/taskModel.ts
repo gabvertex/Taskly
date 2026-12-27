@@ -139,7 +139,7 @@ export function formatDeadlineItalian(deadlineStr?: string): {
     return { formatted: labels.noDate, isOverdue: false, isToday: false, isTomorrow: false };
   }
 
-  const d = new Date(deadlineStr);
+  const d = new Date(deadlineStr.length === 10 ? deadlineStr + "T12:00:00" : deadlineStr);
   if (isNaN(d.getTime())) {
     return { formatted: deadlineStr, isOverdue: false, isToday: false, isTomorrow: false };
   }
@@ -282,7 +282,7 @@ export function loadTasksFromStorage(): Task[] {
     const raw = localStorage.getItem(localKey(TASKS_STORAGE_KEY));
     if (raw) {
       const parsed = JSON.parse(raw);
-      if (Array.isArray(parsed) && parsed.length > 0) {
+      if (Array.isArray(parsed)) {
         return parsed;
       }
     }

@@ -1,4 +1,6 @@
 import { useState, useEffect, useCallback } from "react";
+import { loadTasksFromStorage, saveTasksToStorage } from "../lib/taskModel";
+import { fromRow } from "../lib/taskFeed";
 import { PageSync } from "../lib/pageSync";
 import { apiFetch, currentAccount, localKey } from "../lib/api";
 import { normalizeIconKey } from "../lib/pageIcons";
@@ -20,7 +22,7 @@ function loadPagesCache(): any[] {
   return [];
 }
 
-export function useUserData() {
+export function useUserData(workspace = false) {
   const [user, setUser] = useState<{
     name?: string;
     email?: string;
@@ -37,9 +39,11 @@ export function useUserData() {
   const [loading, setLoading] = useState(true);
   const [hasLoadedUserData, setHasLoadedUserData] = useState(false);
   const [pageSync, setPageSync] = useState<PageSync | null>(null);
+  const [taskSync, setTaskSync] = useState<PageSync | null>(null);
+  const [offline, setOffline] = useState(false);
   const [loadError, setLoadError] = useState(false);
 
-  const fetchUserData = useCallback(async (signal: AbortSignal) => {
+  const fetchUserData = useCallback(async (signal: AbortSignal, refresh = false) => {
     const account = currentAccount();
     try {
       const response = await apiFetch("/user/data", { signal });
@@ -49,7 +53,7 @@ export function useUserData() {
       const owner = data.id || account;
       if (!owner || owner === "pending" || (account !== "pending" && owner !== account) ||
         !Array.isArray(data.pages)) throw new Error("Invalid account data");
-      setTasks(data.tasks || []);
+      if (!workspace) setTasks(data.tasks || []);
       setGoals(data.goals || []);
       setIdeas(data.ideas || []);
       const rawPages = data.pages || [];
@@ -69,10 +73,21 @@ export function useUserData() {
       });
       const sync = new PageSync(owner, sanitizedPages);
       const restored = sync.restore();
-      setPages((current) => {
-        const ids = new Set(restored.map((page) => String(page.id)));
-        return [...restored, ...current.filter((page) => !ids.has(String(page.id)))];
-      });
+      setPages(restored);
+      if (workspace) {
+        const personal = (data.tasks || []).filter(r => r.workspaceId === "personal").map(fromRow);
+        const queue = new PageSync(owner, personal, "tasks");
+        const initial = queue.restore();
+        const flag = "taskly_tasks_imported:" + owner;
+        if (owner === account && !localStorage.getItem(flag)) {
+          const seen = new Set(initial.map(task => task.id));
+          const legacy = loadTasksFromStorage().filter(task => !seen.has(task.id));
+          for (const task of legacy) initial.push({ ...task, id: crypto.randomUUID(), legacyId: task.id });
+          if (queue.stage(initial)) localStorage.setItem(flag, "1");
+        }
+        setTaskSync(queue);
+        setTasks(initial);
+      }
       setPageSync(sync);
       setPlannerMeta(data.plannerMeta || {});
       setPlan(data.plan || null);
@@ -88,11 +103,28 @@ export function useUserData() {
       localStorage.setItem("user", JSON.stringify(updatedUser));
       setHasLoadedUserData(true);
     } catch {
-      if (!signal.aborted) setLoadError(true);
+      if (signal.aborted || currentAccount() !== account || refresh) return;
+      if (workspace && account && account !== "pending" && !navigator.onLine) {
+        try {
+          const snapshot = JSON.parse(localStorage.getItem(localKey("taskly_offline")) || "null");
+          if (snapshot?.owner === account && Array.isArray(snapshot.pages) && Array.isArray(snapshot.tasks)) {
+            const pages = new PageSync(account, snapshot.pages);
+            const tasks = new PageSync(account, snapshot.tasks, "tasks");
+            setPages(pages.restore());
+            setTasks(tasks.restore());
+            setTaskSync(tasks);
+            setPageSync(pages);
+            setOffline(true);
+            setHasLoadedUserData(true);
+            return;
+          }
+        } catch { /* Mostra il recupero se manca una copia leggibile. */ }
+      }
+      setLoadError(true);
     } finally {
-      if (!signal.aborted) setLoading(false);
+      if (!signal.aborted && !refresh) setLoading(false);
     }
-  }, []);
+  }, [workspace]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -104,6 +136,7 @@ export function useUserData() {
       }
       void fetchUserData(controller.signal);
     } else {
+      if (workspace) setTasks(loadTasksFromStorage());
       setLoading(false);
       setHasLoadedUserData(true);
     }
@@ -117,7 +150,17 @@ export function useUserData() {
       controller.abort();
       window.removeEventListener("storage", onSessionChange);
     };
-  }, [fetchUserData]);
+  }, [fetchUserData, workspace]);
+
+  useEffect(() => {
+    if (!workspace || !hasLoadedUserData || currentAccount() !== (taskSync?.owner ?? null)) return;
+    saveTasksToStorage(tasks);
+    const changed = (event: CustomEvent) => {
+      if (currentAccount() === (taskSync?.owner ?? null) && Array.isArray(event.detail)) setTasks(event.detail);
+    };
+    window.addEventListener("taskly-tasks-updated", changed as EventListener);
+    return () => window.removeEventListener("taskly-tasks-updated", changed as EventListener);
+  }, [tasks, taskSync, hasLoadedUserData, workspace]);
 
   useEffect(() => {
     if (!hasLoadedUserData || currentAccount() !== (pageSync?.owner ?? null)) return;
@@ -127,6 +170,28 @@ export function useUserData() {
       // La coda di sincronizzazione viene salvata separatamente.
     }
   }, [pages, hasLoadedUserData, pageSync]);
+
+  useEffect(() => {
+    if (!workspace || !pageSync || !taskSync || offline) return;
+    let request: AbortController | undefined;
+    const refresh = () => {
+      if (document.hidden || !navigator.onLine || pageSync.remaining || taskSync.remaining ||
+          currentAccount() !== pageSync.owner || new URLSearchParams(location.search).has("page") ||
+          document.activeElement?.matches("textarea, input, [contenteditable=true]")) return;
+      request?.abort();
+      request = new AbortController();
+      void fetchUserData(request.signal, true);
+    };
+    const timer = setInterval(refresh, 90000);
+    window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
+    return () => {
+      request?.abort();
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("online", refresh);
+    };
+  }, [workspace, pageSync, taskSync, pages, tasks, offline, fetchUserData]);
 
   return {
     user,
@@ -146,5 +211,7 @@ export function useUserData() {
     hasLoadedUserData,
     loadError,
     pageSync,
+    taskSync,
+    offline,
   };
 }

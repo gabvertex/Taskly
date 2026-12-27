@@ -29,8 +29,8 @@ export async function collectEntities(): Promise<Record<string, any[]>> {
   };
   const localTasks = readKey(localKey("taskly_tasks_v1"));
   out.tasks = localTasks.length > 0 ? localTasks : readKey(localKey("tasks"));
-  out.goals = readKey("goals");
-  out.ideas = readKey("ideas");
+  out.goals = readKey(localKey("goals"));
+  out.ideas = readKey(localKey("ideas"));
   out.pages = readKey(localKey("taskly_pages_v1"));
   return out;
 }

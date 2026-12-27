@@ -78,7 +78,7 @@ export async function POST(request: Request) {
       // un invio rifiutato da Resend risultava riuscito.
       if (sendError) throw new Error(sendError.message);
     } catch (emailError) {
-      console.error('Email send error:', emailError);
+      console.error('Support delivery failed');
       return NextResponse.json(
         { error: 'Errore invio email.' },
         { status: 500 }

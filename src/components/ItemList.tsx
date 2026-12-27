@@ -313,8 +313,8 @@ function newTaskId(): string {
 
 export default function ItemList({
   title,
-  items = [] as any[],
-  setItems,
+  items: rawItems = [] as any[],
+  setItems: saveItems,
   onRename,
   allPages = [] as any[],
   defaultView,
@@ -329,6 +329,13 @@ export default function ItemList({
 }) {
   const { t, tWith } = useLanguage();
 
+  const items = rawItems.filter(item => !item?.deleted);
+  const setItems = (next) => {
+    const ids = new Set(next.map(item => item.id));
+    const removed = rawItems.filter(item => !ids.has(item.id)).map(item =>
+      item.deleted ? item : { ...item, deleted: true, deletedAt: new Date().toISOString() });
+    saveItems([...next, ...removed]);
+  };
   const [view, setView] = useState(defaultView || "list");
   const [input, setInput] = useState("");
   const [priority, setPriority] = useState("Media");

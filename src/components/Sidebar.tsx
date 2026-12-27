@@ -1,8 +1,7 @@
 /* eslint-disable @next/next/no-img-element */
 "use client";
 
-import { saveTasksToStorage } from "../lib/taskModel";
-import { currentAccount, localKey, logout, navigateAfterAuth } from "../lib/api";
+import { currentAccount, logout, navigateAfterAuth } from "../lib/api";
 import React, { useState, useEffect, useRef } from "react";
 import Link from "next/link";
 import Image from "next/image";
@@ -93,17 +92,40 @@ const NavIconButton = ({
   );
 };
 
+function buildPageTree(pages: any[]) {
+  const map = new Map();
+  const filtered = (pages || []).filter((p) => !p?.deleted);
+  for (const p of filtered) {
+    const key = p.parentId || null;
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(p);
+  }
+  // sort siblings by optional order or label for stable rendering
+  for (const [k, arr] of map.entries()) {
+    arr.sort((a, b) => {
+      if (typeof a.order === "number" && typeof b.order === "number")
+        return a.order - b.order;
+      return String(a.label || "").localeCompare(String(b.label || ""));
+    });
+  }
+  // Starred pages, shown in the "Preferiti" section above the full tree.
+  const favoriteNodes = (pages || [])
+    .filter((p) => p && !p?.deleted && p.isFavorite)
+    .sort((a, b) => {
+      const ta = Date.parse(a.updatedAt || a.createdAt || "") || 0;
+      const tb = Date.parse(b.updatedAt || b.createdAt || "") || 0;
+      return tb - ta;
+    });
+
+  return { rootNodes: map.get(null) || [], childrenMap: map, favoriteNodes };
+}
+
 export default function Sidebar({
   user: propUser,
   pages = [] as any[],
   onAddPage = (..._args: any[]) => {},
   onDeletePage = (..._args: any[]) => {},
   onUpdatePage = (..._args: any[]) => {},
-  // Eliminazione definitiva (hard delete a cascata) e ripristino con
-  // ricostruzione gerarchia per il popup Cestino. Default: soft-delete via
-  // onDeletePage / ripristino semplice via onUpdatePage.
-  onPermanentlyDeletePage = null as null | ((..._args: any[]) => void),
-  onRestorePage = null as null | ((..._args: any[]) => void),
   isModalOpen = false,
   setIsModalOpen = (..._args: any[]) => {},
   onOpenTemplateGallery = () => {},
@@ -116,7 +138,7 @@ export default function Sidebar({
 }) {
   const router = useRouter();
   const pathname = usePathname();
-  const { t, tWith } = useLanguage();
+  const { t, tWith, language } = useLanguage();
 
   // Apri la scheda per la pagina di destinazione PRIMA di navigare, così la
   // tab esiste già quando cambia l'URL (nessun "buco" visivo nell'header).
@@ -144,12 +166,6 @@ export default function Sidebar({
   const [profileMenuPos, setProfileMenuPos] = useState<any>(null);
   const helpRef = useRef(null);
   const [isHelpOpen, setIsHelpOpen] = useState(false);
-  const trashRef = useRef(null);
-  const [isTrashOpen, setIsTrashOpen] = useState(false);
-  const [trashSearch, setTrashSearch] = useState("");
-  // Doppia conferma per l'eliminazione definitiva: primo click arma la riga,
-  // secondo click esegue. Si azzera a ogni apertura del popup.
-  const [confirmHardDeleteId, setConfirmHardDeleteId] = useState<string | null>(null);
   const [expandedPages, setExpandedPages] = useState(() => {
     try {
       const saved = localStorage.getItem("expanded_pages");
@@ -163,26 +179,6 @@ export default function Sidebar({
   const activePageId = searchParams?.get("page");
   const activeView = searchParams?.get("view");
   const isMyTasksActive = pathname === "/dashboard" && activeView === "mytasks";
-
-  const [activeTasksCount, setActiveTasksCount] = useState<number>(0);
-
-  useEffect(() => {
-    const updateCount = () => {
-      try {
-        const raw = localStorage.getItem(localKey("taskly_tasks_v1")) || localStorage.getItem(localKey("tasks"));
-        if (raw) {
-          const list = JSON.parse(raw);
-          if (Array.isArray(list)) {
-            const active = list.filter((t: any) => !t.deleted && t.status !== "done").length;
-            setActiveTasksCount(active);
-          }
-        }
-      } catch {}
-    };
-    updateCount();
-    window.addEventListener("taskly-tasks-updated", updateCount);
-    return () => window.removeEventListener("taskly-tasks-updated", updateCount);
-  }, []);
 
   // Auto-expand ancestors of the active page so deep pages are visible in the tree.
   // Aggiornato in render (non in effect) solo quando cambia la catena di antenati.
@@ -296,33 +292,7 @@ export default function Sidebar({
     }
   };
 
-  const { rootNodes, childrenMap, favoriteNodes } = React.useMemo(() => {
-    const map = new Map();
-    const filtered = (pages || []).filter((p) => !p?.deleted);
-    for (const p of filtered) {
-      const key = p.parentId || null;
-      if (!map.has(key)) map.set(key, []);
-      map.get(key).push(p);
-    }
-    // sort siblings by optional order or label for stable rendering
-    for (const [k, arr] of map.entries()) {
-      arr.sort((a, b) => {
-        if (typeof a.order === "number" && typeof b.order === "number")
-          return a.order - b.order;
-        return String(a.label || "").localeCompare(String(b.label || ""));
-      });
-    }
-    // Starred pages, shown in the "Preferiti" section above the full tree.
-    const favoriteNodes = (pages || [])
-      .filter((p) => p && !p?.deleted && p.isFavorite)
-      .sort((a, b) => {
-        const ta = Date.parse(a.updatedAt || a.createdAt || "") || 0;
-        const tb = Date.parse(b.updatedAt || b.createdAt || "") || 0;
-        return tb - ta;
-      });
-
-    return { rootNodes: map.get(null) || [], childrenMap: map, favoriteNodes };
-  }, [pages]);
+  const { rootNodes, childrenMap, favoriteNodes } = buildPageTree(pages);
 
   const handleAddSubpage = (parentId: string, e?: React.MouseEvent) => {
     if (e && e.stopPropagation) e.stopPropagation();
@@ -504,14 +474,11 @@ export default function Sidebar({
         </button>
 
         <button
-          ref={trashRef}
           type="button"
           role="menuitem"
           onClick={() => {
             setIsMoreOpen(false);
-            setTrashSearch("");
-            setConfirmHardDeleteId(null);
-            setIsTrashOpen((s) => !s);
+            router.push("/dashboard?trash=1");
           }}
           className="w-full flex items-center gap-2.5 px-2.5 py-2 rounded-xl text-xs font-semibold text-gray-700 dark:text-gray-200 hover:bg-gray-100/80 dark:hover:bg-white/5 transition-colors"
         >
@@ -804,195 +771,6 @@ export default function Sidebar({
     );
   }
 
-  // trash menu portal (large popup)
-  let trashMenuPortal: React.ReactNode = null;
-  if (isTrashOpen && typeof document !== "undefined") {
-    const deletedPages = Array.isArray(pages)
-      ? pages.filter((p) => p && p.deleted)
-      : [];
-    let deletedTasks = [] as any[];
-    let deletedGoals = [] as any[];
-    try {
-      const rawTasks = localStorage.getItem(localKey("tasks"));
-      const parsedTasks = rawTasks ? JSON.parse(rawTasks) : null;
-      if (Array.isArray(parsedTasks))
-        deletedTasks = parsedTasks.filter((t) => t && t.deleted);
-    } catch {}
-    try {
-      const rawGoals = localStorage.getItem("goals");
-      const parsedGoals = rawGoals ? JSON.parse(rawGoals) : null;
-      if (Array.isArray(parsedGoals))
-        deletedGoals = parsedGoals.filter((g) => g && g.deleted);
-    } catch {}
-
-    const allDeleted = [
-      ...deletedPages.map((p) => ({ ...p, _type: "page" })),
-      ...deletedTasks.map((t) => ({ ...t, _type: "task", label: t.title || t.text || t("land.sideTaskFallback") })),
-      ...deletedGoals.map((g) => ({ ...g, _type: "goal", label: g.title || g.label || t("land.sideGoalFallback") })),
-    ];
-
-    const q = (trashSearch || "").toLowerCase();
-    const filtered = q
-      ? allDeleted.filter((item) => (item.label || "").toLowerCase().includes(q))
-      : allDeleted;
-
-    trashMenuPortal = createPortal(
-      <div
-        onClick={(e) => e.stopPropagation()}
-        style={{
-          position: "fixed",
-          bottom: 80,
-          left: 272,
-          zIndex: 60,
-        }}
-        className="p-4 bg-white dark:bg-zinc-950 rounded-2xl shadow-xl border border-gray-100 dark:border-zinc-800 w-96 flex flex-col"
-      >
-        <div className="flex items-center justify-between mb-3">
-          <h3 className="font-bold text-gray-900 dark:text-white flex items-center gap-2">
-            <Trash2 size={16} className="text-gray-500" />{t("land.sideTrash")}</h3>
-          <button
-            onClick={() => setIsTrashOpen(false)}
-            className="text-xs text-gray-500 hover:text-gray-700 dark:hover:text-gray-300 transition-colors"
-          >{t("views.tiptapClose")}</button>
-        </div>
-
-        <div className="relative mb-3">
-          <Search size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
-          <input
-            type="text"
-            value={trashSearch}
-            onChange={(e) => setTrashSearch(e.target.value)}
-            placeholder={t("land.sideTrashSearchPh")}
-            className="w-full pl-9 pr-3 py-2 text-sm rounded-xl border border-gray-200 dark:border-gray-700 bg-gray-50 dark:bg-gray-800 text-gray-900 dark:text-gray-100 placeholder-gray-400 focus:outline-none focus:ring-2 focus:ring-cyan-500/30"
-          />
-        </div>
-
-        <div className="flex-1 overflow-auto space-y-2 min-h-0">
-          {filtered.length === 0 ? (
-            <div className="text-sm text-gray-400 italic text-center py-8">
-              {trashSearch ? t("land.sideNoResults") : t("land.sideNoDeleted")}
-            </div>
-          ) : (
-            filtered.map((item, index) => (
-              <div
-                key={item._type + "-" + (item.id || item._id || index)}
-                className="flex items-center justify-between gap-2 p-2.5 rounded-xl border border-gray-100 dark:border-gray-800 bg-gray-50/50 dark:bg-gray-800/30"
-              >
-                <div className="flex items-center gap-2 min-w-0 flex-1">
-                  <span className={`text-[10px] font-black uppercase px-1.5 py-0.5 rounded shrink-0 ${
-                    item._type === "page"
-                      ? "bg-blue-100 dark:bg-blue-900/20 text-blue-600 dark:text-blue-400"
-                      : item._type === "task"
-                      ? "bg-emerald-100 dark:bg-emerald-900/20 text-emerald-600 dark:text-emerald-400"
-                      : "bg-amber-100 dark:bg-amber-900/20 text-amber-600 dark:text-amber-400"
-                  }`}>
-                    {item._type === "page" ? t("land.sideLabelPage") : item._type === "task" ? "Task" : t("land.sideLabelGoal")}
-                  </span>
-                  <span className="truncate text-sm font-medium text-gray-700 dark:text-gray-200">
-                    {item.label || t("land.sideUnnamed")}
-                  </span>
-                </div>
-                <div className="flex items-center gap-1 shrink-0">
-                  {/* Ripristina: solo icona */}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (item._type === "page") {
-                        if (onRestorePage) {
-                          onRestorePage(item.id);
-                        } else {
-                          onUpdatePage && onUpdatePage(item.id, { deleted: false });
-                        }
-                      } else {
-                        const storageKey = item._type === "task" ? localKey("tasks") : "goals";
-                        try {
-                          const raw = localStorage.getItem(storageKey);
-                          const parsed = raw ? JSON.parse(raw) : [];
-                          const updated = parsed.map((it) =>
-                            it && it.id === item.id ? { ...it, deleted: false } : it,
-                          );
-                          if (item._type === "task") saveTasksToStorage(updated);
-                          else localStorage.setItem(storageKey, JSON.stringify(updated));
-                        } catch {}
-                      }
-                      setIsTrashOpen(false);
-                    }}
-                    title={t("views.notesRestore", "Ripristina")}
-                    aria-label={`${t("views.notesRestore", "Ripristina")}: ${item.label || "Senza nome"}`}
-                    className="p-1.5 rounded-lg text-emerald-600 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/20 transition-colors"
-                  >
-                    <Undo2 size={14} aria-hidden="true" />
-                  </button>
-                  {/* Elimina definitiva: solo icona, con doppia conferma.
-                      Primo click arma la riga, secondo click esegue. */}
-                  {(() => {
-                    const key = `${item._type}-${item.id || item._id || index}`;
-                    const armed = confirmHardDeleteId === key;
-                    return (
-                      <>
-                        {armed && (
-                          <button
-                            type="button"
-                            onClick={() => setConfirmHardDeleteId(null)}
-                            title={t("views.habitCancel", "Annulla")}
-                            aria-label={t("views.habitCancel", "Annulla")}
-                            className="p-1.5 rounded-lg text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/10 transition-colors"
-                          >
-                            <X size={14} aria-hidden="true" />
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (!armed) {
-                              setConfirmHardDeleteId(key);
-                              return;
-                            }
-                            setConfirmHardDeleteId(null);
-                            if (item._type === "page") {
-                              if (onPermanentlyDeletePage) {
-                                onPermanentlyDeletePage(item.id);
-                              } else {
-                                onDeletePage && onDeletePage(item.id);
-                              }
-                            } else {
-                              const storageKey = item._type === "task" ? localKey("tasks") : "goals";
-                              try {
-                                const raw = localStorage.getItem(storageKey);
-                                const parsed = raw ? JSON.parse(raw) : [];
-                                const updated = parsed.filter((it) => !(it && it.id === item.id));
-                                if (item._type === "task") saveTasksToStorage(updated);
-                                else localStorage.setItem(storageKey, JSON.stringify(updated));
-                              } catch {}
-                            }
-                          }}
-                          title={armed
-                            ? t("views.treeDelClickAgain", "Click di nuovo per eliminare definitivamente")
-                            : t("views.treeDelForever", "Elimina definitivamente")}
-                          aria-label={armed
-                            ? tWith("views.treeDelClickAgainName", { name: item.label || t("views.mtUntitled") })
-                            : tWith("views.treeDelForeverName", { name: item.label || t("views.mtUntitled") })}
-                          className={`p-1.5 rounded-lg transition-colors ${
-                            armed
-                              ? "bg-red-600 text-white hover:bg-red-500 shadow-md shadow-red-600/30"
-                              : "text-gray-400 hover:text-red-500 hover:bg-red-50 dark:hover:bg-red-900/20"
-                          }`}
-                        >
-                          <Trash2 size={14} aria-hidden="true" />
-                        </button>
-                      </>
-                    );
-                  })()}
-                </div>
-              </div>
-            ))
-          )}
-        </div>
-      </div>,
-      document.body,
-    );
-  }
-
   // pending delete confirmation modal (portal)
   let pendingDeletePortal: React.ReactNode = null;
   if (pendingDelete && typeof document !== "undefined") {
@@ -1040,21 +818,6 @@ export default function Sidebar({
       document.removeEventListener("keydown", onEsc);
     };
   }, [isHelpOpen]);
-
-  // close trash menu on outside click or Esc
-  useEffect(() => {
-    if (!isTrashOpen) return;
-    const onDocClick = () => setIsTrashOpen(false);
-    const onEsc = (e) => {
-      if (e.key === "Escape") setIsTrashOpen(false);
-    };
-    document.addEventListener("click", onDocClick);
-    document.addEventListener("keydown", onEsc);
-    return () => {
-      document.removeEventListener("click", onDocClick);
-      document.removeEventListener("keydown", onEsc);
-    };
-  }, [isTrashOpen]);
 
   // close "Altro" menu on outside click or Esc
   useEffect(() => {
@@ -1168,7 +931,7 @@ export default function Sidebar({
           style={{ scrollbarWidth: "thin" }}
           aria-label="Navigazione principale"
         >
-          {/* ── Quick actions (solo 3 sotto la ricerca) ────────────────── */}
+          {/* ── Azioni rapide ────────────────── */}
           <div className="relative" role="list" aria-label="Azioni rapide">
             <OneTimeTooltip
               id="tip-sidebar-search"
@@ -1189,11 +952,26 @@ export default function Sidebar({
                   icon: LayoutDashboard,
                   label: t("nav.home", "Home"),
                   href: "/dashboard",
-                  isActive: !isTranscriptionMode && !isAIActive && !activePageId && !isMyTasksActive && activeView !== "inbox",
+                  isActive: !isTranscriptionMode && !isAIActive && !activePageId && !activeView,
                   onClick: () => {
                     setIsTranscriptionMode(false);
                     setIsAIActive(false);
                   },
+                },
+                {
+                  id: "sidebar-today-btn", icon: CheckSquare,
+                  label: language === "en" ? "Today" : "Oggi", href: "/dashboard?view=today",
+                  isActive: activeView === "today",
+                },
+                {
+                  id: "sidebar-tasks-btn", icon: ListTodo,
+                  label: language === "en" ? "My tasks" : "I miei task", href: "/dashboard?view=mytasks",
+                  isActive: isMyTasksActive,
+                },
+                {
+                  id: "sidebar-calendar-btn", icon: Calendar,
+                  label: language === "en" ? "Calendar" : "Calendario", href: "/dashboard?view=calendar",
+                  isActive: activeView === "calendar",
                 },
                 {
                   id: "sidebar-chat-btn",
@@ -1507,7 +1285,6 @@ export default function Sidebar({
       {moreMenuPortal}
       {profileMenuPortal}
       {helpMenuPortal}
-      {trashMenuPortal}
       {pendingDeletePortal}
     </>
   );

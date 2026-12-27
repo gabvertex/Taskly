@@ -14,13 +14,14 @@ const PricingCard = ({
   annualTotal = "",
   description, 
   features, 
+  unavailable = false,
   buttonText,    
   isPopular, 
   icon: Icon,
   onCheckout,
   loading
 }) => {
-  const { t, tWith } = useLanguage();
+  const { t, tWith, language } = useLanguage();
   return (
     <div className={`relative rounded-2xl p-5 md:p-6 flex flex-col h-full transition-colors ${
       isPopular 
@@ -71,14 +72,14 @@ const PricingCard = ({
 
       <button
         onClick={onCheckout}
-        disabled={loading}
+        disabled={loading || unavailable}
         className={`w-full group relative flex items-center justify-center gap-2 py-3.5 rounded-xl font-black uppercase tracking-[0.15em] text-xs transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${
         isPopular 
           ? "bg-(--accent) text-white hover:bg-(--accent-hover)" 
           : "bg-white dark:bg-gray-900 text-gray-900 dark:text-white border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
       }`}
       >
-        {loading ? t("land.prRedirecting") : buttonText}
+        {unavailable ? (language === "en" ? "After beta" : "Dopo la beta") : loading ? t("land.prRedirecting") : buttonText}
         <ArrowRight size={14} className="group-hover:translate-x-1 transition-transform" />
       </button>
     </div>
@@ -86,7 +87,7 @@ const PricingCard = ({
 };
 
 function Pricing() {
-  const { t, tWith } = useLanguage();
+  const { t, tWith, language } = useLanguage();
   const router = useRouter();
   const formatPrice = (cents: number) => (cents / 100).toFixed(2);
   const [isAnnual, setIsAnnual] = useState(false);
@@ -278,6 +279,7 @@ function Pricing() {
           <div key={plan.title}>
             <PricingCard
               {...plan}
+              unavailable={plan.checkoutType === "stripe" && process.env.NEXT_PUBLIC_ENABLE_CHECKOUT !== "true"}
               loading={loadingPlan === plan.checkoutPlanId}
               onCheckout={() => handleCheckout(plan)}
             />

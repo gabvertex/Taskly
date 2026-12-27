@@ -354,6 +354,8 @@ function SettingsContent() {
       for (const k of [
         "tasks",
         "taskly_tasks_v1",
+        "taskly_pending_pages_v1",
+        "taskly_pending_tasks_v1",
         "goals",
         "taskly_pages_v1",
         "meetings_data",
@@ -367,7 +369,7 @@ function SettingsContent() {
         "taskly_user_usecase",
       ]) {
         try {
-          const raw = localStorage.getItem(["taskly_pages_v1", "dashboardOpenTabs", "tasks", "taskly_tasks_v1", "meetings_data"].includes(k) ? localKey(k) : k);
+          const raw = localStorage.getItem(["taskly_pages_v1", "taskly_pending_pages_v1", "taskly_pending_tasks_v1", "goals", "page_history", "dashboardOpenTabs", "tasks", "taskly_tasks_v1", "meetings_data"].includes(k) ? localKey(k) : k);
           if (raw === null) continue;
           try {
             local[k] = JSON.parse(raw);
@@ -401,7 +403,7 @@ function SettingsContent() {
     try {
       localStorage.removeItem(localKey("dashboardOpenTabs"));
       localStorage.removeItem("taskly_dashboard_custom_widgets_v2");
-      localStorage.removeItem("page_history");
+      localStorage.removeItem(localKey("page_history"));
       showToast(t("m.okCache"));
     } catch {
       showToast(t("m.errCache"));

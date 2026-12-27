@@ -128,3 +128,93 @@ assert.equal(getPlan({ planId: "team_yearly", status: "active" }).name, "Busines
 assert.equal(getPlan({ planId: "team_yearly", status: "past_due" }).maxMembers, 10);
 assert.equal(getPlan({ planId: "pro_monthly", status: "canceled" }).name, "Starter");
 console.log("OK periodi, importi e abbonamenti annullati");
+
+const { pageTasks, changePageTasks, toRow, fromRow, dayOffset, rankedTasks } = await import("../src/lib/taskFeed");
+const { previewBackup, historyList } = await import("../src/lib/recovery");
+const { parsePlan } = await import("../src/lib/dayPlan");
+const it = { id: "x", title: "Test", priority: "Alta", status: "doing", deadline: "2026-12-27", links: ["p2"] };
+const page = { id: "p1", type: "empty", updatedAt: "rev1", data: { blocks: [
+  { id: "b1", type: "tasks-embed", items: [it] },
+  { id: "b2", type: "planner-embed", schedule: { tasks: [{ ...it, date: it.deadline }], dailyMeta: { key: true } } },
+  { id: "b3", type: "checkbox", content: "Review" },
+] } };
+const feed = pageTasks([page, { ...page, locked: true }, { ...page, deleted: true }]);
+assert.equal(feed.length, 3);
+assert.equal(new Set(feed.map(t => t.id)).size, 3);
+assert.equal(feed[0].status, "in_progress");
+assert.equal(rankedTasks(feed, it.deadline)[0].priority, "high");
+assert.equal(dayOffset("2026-12-31", 1), "2027-01-01");
+const [changed] = changePageTasks([page], new Map(feed.map(t => [t.id, { ...t, status: "done" }])));
+assert.equal(changed.data.blocks[0].items[0].status, "done");
+assert.deepEqual(changed.data.blocks[0].items[0].links, it.links);
+assert.equal(changed.data.blocks[1].schedule.tasks[0].completed, true);
+assert.equal(changed.data.blocks[1].schedule.dailyMeta.key, true);
+assert.equal(changed.data.blocks[2].checked, true);
+assert.equal(it.status, "doing");
+const personal = fromRow({ _id: "local", title: "Review", updatedAt: "rev1", customFields: { taskly: { priority: "urgent", tags: ["Physics"] } } });
+assert.equal(toRow(personal).customFields.taskly.priority, "urgent");
+assert.deepEqual(fromRow(toRow(personal)).tags, ["Physics"]);
+assert.equal(toRow(personal).dueDate, null);
+assert.equal(parsePlan(JSON.stringify({tasks:[
+  {title:"First",index:0,date:"2026-12-28"}, {title:"Repeat",index:0,date:"2026-12-29"},
+  {title:"Unknown",index:30,date:"2026-12-29"}, {title:"Bad date",index:1,date:"2027-02-31"}
+]}), "2026-12-27", 2).tasks.length, 1);
+assert.throws(() => parsePlan("not JSON", "2026-12-27", 2));
+console.log("OK attività unificate, date, aggiornamenti nel blocco di origine e proposte AI");
+
+store.clear();
+store.set("user", JSON.stringify({ id: "owner" }));
+store.set("token", "test");
+let requestCount = 0;
+globalThis.fetch = async (input, init) => {
+  requestCount++;
+  assert.equal(String(input), "/api/tasks/local");
+  const headers = new Headers(init?.headers);
+  assert.equal(headers.get("if-match"), requestCount === 1 ? "rev1" : "rev2");
+  return requestCount === 1 ? Response.json({ updatedAt: "rev2" }) : Response.json({}, { status: 409 });
+};
+const queue = new PageSync("owner", [personal], "tasks");
+queue.stage([{ ...personal, title: "Edit" }]);
+await queue.flush();
+assert.equal(queue.remaining, 0);
+queue.stage([{ ...personal, title: "New" }]);
+await queue.flush();
+assert.equal(queue.conflicts, 1);
+assert.equal(historyList()[0].record.title, "Review");
+const restart = new PageSync("owner", [{ ...personal, updatedAt: "rev3" }], "tasks");
+restart.restore();
+assert.equal(restart.conflicts, 1);
+restart.preserveCopies();
+const copies = new PageSync("owner", [personal], "tasks").restore();
+assert.equal(copies.length, 2);
+assert.equal(copies[0].title, "Review");
+assert.match(copies[1].title, /New/);
+assert.notEqual(copies[1].id, copies[0].id);
+assert.equal(previewBackup({ version: "2.0", exportedAt: new Date().toISOString(), server: { pages: [page] },
+  local: { taskly_pending_pages_v1: [{ id: "p1", body: JSON.stringify(changed) }] } })[0].record.data.blocks[2].checked, true);
+assert.throws(() => previewBackup({}));
+console.log("OK revisioni, conflitti, recupero copie e anteprima backup");
+
+const { default: jwt } = await import("jsonwebtoken");
+process.env.SUPABASE_JWT_SECRET = "local-test-only";
+const token = jwt.sign({ sub:"owner" }, process.env.SUPABASE_JWT_SECRET, { expiresIn: "1m" });
+const request = (path, method, data, headers = {}) => new NextRequest("http://localhost/api/" + path, {
+  method, headers: { Authorization: "Bearer " + token, ...headers }, body: JSON.stringify(data),
+});
+const pageRoute = await import("../src/app/api/resources/pages/[id]/route");
+let observed = false;
+globalThis.fetch = async (input, init) => {
+  const url = new URL(String(input));
+  assert.equal(url.searchParams.get("user_id"), "eq.owner");
+  assert.equal(url.searchParams.get("updated_at"), "eq.rev1");
+  assert.equal(url.searchParams.get("id"), "eq.p1");
+  observed = true;
+  return Response.json([]);
+};
+const stale = await pageRoute.PUT(request("resources/pages/p1","PUT",page,{"If-Match":"rev1"}),{params:Promise.resolve({id:"p1"})});
+assert.equal(stale.status,409);
+assert.ok(observed);
+process.env.NEXT_PUBLIC_ENABLE_CHECKOUT = "false";
+const checkout = await import("../src/app/api/billing/checkout/route");
+assert.equal((await checkout.POST(request("billing/checkout", "POST", {planId:"pro_yearly"}))).status,503);
+console.log("OK scrittura condizionale e blocco checkout della beta");

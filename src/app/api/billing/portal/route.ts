@@ -42,7 +42,7 @@ export async function POST(request: NextRequest) {
 
     return NextResponse.json({ url: session.url });
   } catch (error) {
-    console.error("Portal error:", error);
+    console.error("Portal error:", (error as Error).name);
     return NextResponse.json(
       { message: "Errore durante l'apertura del portale clienti." },
       { status: 500 },

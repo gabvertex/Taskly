@@ -1,5 +1,5 @@
 "use client";
-import { localKey } from "../../lib/api";
+import { apiFetch, localKey } from "../../lib/api";
 
 import React, { useState, useEffect, Suspense } from "react";
 import { useRouter } from "next/navigation";
@@ -74,9 +74,7 @@ function MeetingsContent() {
     if (!token) return;
     (async () => {
       try {
-        const res = await fetch("/api/meetings", {
-          headers: { Authorization: `Bearer ${token}` },
-        });
+        const res = await apiFetch("/meetings");
         if (!res.ok) return;
         const data = await res.json();
         const serverMeetings = (data?.meetings || []);
@@ -132,15 +130,14 @@ function MeetingsContent() {
     setRecappingId(meet.id);
     try {
       const token = typeof window !== "undefined" ? localStorage.getItem("token") : null;
-      const res = await fetch("/api/meetings/recap", {
+      const res = await apiFetch("/meetings/recap", {
         method: "POST",
         headers: {
           "Content-Type": "application/json",
-          ...(token ? { Authorization: `Bearer ${token}` } : {}),
         },
         body: JSON.stringify({
           transcript: meet.text,
-          lang: "it",
+          lang: language,
           meetingId: meet.id,
           persist: Boolean(token),
         }),
@@ -195,7 +192,7 @@ function MeetingsContent() {
           : cat;
 
   const handleAIAction = (action) => {
-    console.log("AI Action received in Meetings page:", action);
+    return { ok: false, message: "Apri la dashboard per modificare le pagine." };
   };
 
   return (
@@ -496,6 +493,11 @@ function MeetingsContent() {
                               <div className="bg-white dark:bg-gray-900 border border-gray-100 dark:border-gray-800 rounded-2xl p-4 h-60 overflow-y-auto leading-relaxed text-gray-600 dark:text-gray-300 custom-scrollbar text-xs">
                                 {meet.text}
                               </div>
+                              {meet.text && <button className="text-sm font-bold text-cyan-700 dark:text-cyan-300"
+                                onClick={() => {
+                                  sessionStorage.setItem(localKey("plan_meeting"), meet.text.slice(0,12000));
+                                  router.push("/dashboard?view=today&meeting=1");
+                                }}>{language === "en" ? "Review and extract tasks" : "Rivedi ed estrai attività"}</button>}
                             </div>
 
                             {/* AI Summary and key insights */}
@@ -506,17 +508,11 @@ function MeetingsContent() {
                                 {meet.summary ? (
                                   <>
                                     <div
-                                      className="prose dark:prose-invert max-w-none text-xs space-y-2"
-                                      dangerouslySetInnerHTML={{
-                                        __html: meet.summary
-                                          .replace(/\n/g, "<br/>")
-                                          .replace(
-                                            /\*\*(.*?)\*\*/g,
-                                            "<strong>$1</strong>",
-                                          ),
-                                      }}
-                                    />
-                                    <button
+                                      className="whitespace-pre-wrap break-words">
+                                        {String(meet.summary).split(/(\*\*.*?\*\*)/g).map((text,index) =>
+                                          index % 2 ? <strong key={index}>{text.slice(2,-2)}</strong> : text)}
+                                      </div>
+                                      <button
                                       onClick={(e) => {
                                         e.stopPropagation();
                                         handleRecap(meet);

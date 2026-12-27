@@ -40,8 +40,7 @@ class Api {
     _dio.interceptors.add(
       InterceptorsWrapper(
         onRequest: (options, handler) {
-          final token =
-              SupabaseConfig.client.auth.currentSession?.accessToken;
+          final token = SupabaseConfig.client.auth.currentSession?.accessToken;
           if (token != null && token.isNotEmpty) {
             options.headers['Authorization'] = 'Bearer $token';
           }
@@ -134,6 +133,25 @@ class Api {
       _guard(() => _dio.get('/user/subscription'));
 
   // ─── TASKS ───────────────────────────────────────────────────────────────
+  Future<dynamic> taskFeed() => _guard(() => _dio.get('/tasks/feed'));
+
+  Future<dynamic> changeFeedTask(
+    Map<String, dynamic> task, {
+    String? status,
+    bool deleted = false,
+  }) => _guard(
+    () => _dio.patch(
+      '/tasks/feed',
+      data: {
+        'id': task['_id'],
+        'revision': task['revision'],
+        'sourcePage': task['sourcePage'],
+        'status': status,
+        'deleted': deleted,
+      },
+    ),
+  );
+
   Future<dynamic> listTasks([Map<String, dynamic>? params]) =>
       _guard(() => _dio.get('/tasks', queryParameters: params));
 

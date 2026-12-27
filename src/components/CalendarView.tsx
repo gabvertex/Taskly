@@ -30,6 +30,7 @@ import {
   Repeat,
 } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import { localDay } from "../lib/taskFeed";
 import { isTaskOnDay } from "../lib/recurrence";
 import { readPref, playCompletionSound } from "../lib/prefs";
 
@@ -218,11 +219,12 @@ export default function CalendarView({
   onCoverChange = undefined as ((cover: string | null) => void) | undefined,
   /** Vista incorporata nei blocchi: ritmo compatto, niente scheda analisi. */
   compact = false,
+  unified = false,
 }) {
   const { t, tWith, language } = useLanguage();
   const locale = language === "en" ? "en-US" : "it-IT";
   // Stringa ISO del giorno corrente per il badge "scaduto" in agenda.
-  const todayStr = new Date().toISOString().split("T")[0];
+  const todayStr = localDay();
   const [currentDate, setCurrentDate] = useState(new Date());
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedDay, setSelectedDay] = useState<any>(null);
@@ -245,7 +247,7 @@ export default function CalendarView({
     ? { tasks: tasks, dailyMeta: {} }
     : tasks || { tasks: [], dailyMeta: {} };
   const tasksList = useMemo(
-    () => calendarData.tasks || [],
+    () => (calendarData.tasks || []).filter(t => !t.deleted),
     [calendarData.tasks],
   );
   const dailyMeta = calendarData.dailyMeta || {};
@@ -282,6 +284,7 @@ export default function CalendarView({
   }
 
   const updateCalendarData = (updates) => {
+    if (updates.tasks) updates.tasks = [...updates.tasks, ...(calendarData.tasks || []).filter(t => t.deleted)];
     setTasks({ ...calendarData, ...updates });
   };
 
@@ -329,7 +332,7 @@ export default function CalendarView({
       priority,
       recurrence: recurrence || "",
       completed: false,
-      date: selectedDay.toISOString().split("T")[0],
+      date: localDay(selectedDay),
       createdAt: new Date().toISOString(),
     };
     updateCalendarData({ tasks: [newTask, ...tasksList] });
@@ -349,7 +352,8 @@ export default function CalendarView({
   };
 
   const deleteTask = (id) => {
-    updateCalendarData({ tasks: tasksList.filter((t) => t.id !== id) });
+    updateCalendarData({ tasks: tasksList.map(t => t.id === id
+      ? { ...t, deleted: true, deletedAt: new Date().toISOString() } : t) });
   };
 
   const updateDailyMeta = (dateStr, field, value) => {
@@ -360,7 +364,7 @@ export default function CalendarView({
   };
 
   const getTasksForDay = (day: Date) => {
-    const dateStr = day.toISOString().split("T")[0];
+    const dateStr = localDay(day);
     return tasksList.filter((t) => isTaskOnDay(t, dateStr));
   };
 
@@ -416,7 +420,7 @@ export default function CalendarView({
     .map((t) => ({
       task: t,
       date: t.date || "",
-      occursToday: isTaskOnDay(t, currentDate.toISOString().split("T")[0]),
+      occursToday: isTaskOnDay(t, localDay(currentDate)),
     }))
     .sort((a, b) => (a.task.date || "").localeCompare(b.task.date || ""));
 
@@ -486,7 +490,7 @@ export default function CalendarView({
           </div>
           <div className="grid grid-cols-1 md:grid-cols-7 gap-px bg-gray-200 dark:bg-gray-800">
             {monthDays.map((day) => {
-              const dateStr = day.toISOString().split("T")[0];
+              const dateStr = localDay(day);
               const dayTasks = getTasksForDay(day);
               const isToday = day.toDateString() === new Date().toDateString();
               const inMonth = day.getMonth() === currentDate.getMonth();
@@ -653,7 +657,7 @@ export default function CalendarView({
       {view === "week" && (
       <div className="grid grid-cols-1 md:grid-cols-7 gap-4">
         {weekDays.map((day, idx) => {
-          const dateStr = day.toISOString().split("T")[0];
+          const dateStr = localDay(day);
           const dayTasks = getTasksForDay(day);
           const isToday = day.toDateString() === new Date().toDateString();
           const meta = dailyMeta[dateStr] || { focus: "", notes: "" };
@@ -685,7 +689,7 @@ export default function CalendarView({
               </div>
 
               <div className="flex-1 flex flex-col gap-3 min-h-[400px] bg-gray-50/50 dark:bg-gray-900/30 rounded-[2.5rem] border-2 border-dashed border-gray-200 dark:border-gray-800/50 p-3">
-                {/* Daily Focus */}
+                {!unified && (
                 <div className="bg-white/60 dark:bg-gray-800/60 p-3 rounded-2xl border border-white dark:border-gray-700 shadow-sm">
                   <div className="flex items-center gap-2 mb-2 text-cyan-600 dark:text-cyan-400">
                     <Zap size={14} />
@@ -700,7 +704,7 @@ export default function CalendarView({
                     }
                     className="w-full bg-transparent border-none p-0 text-[11px] font-bold dark:text-white placeholder:text-gray-300 dark:placeholder:text-gray-600 focus:ring-0 outline-none"
                   />
-                </div>
+                </div>)}
 
                 {/* Tasks List */}
                 <div className="flex-1 space-y-2">
@@ -765,7 +769,7 @@ export default function CalendarView({
                 </div>
 
                 {/* Daily Notes */}
-                <div className="mt-auto pt-2 border-t border-gray-100 dark:border-gray-800">
+                {!unified && <div className="mt-auto pt-2 border-t border-gray-100 dark:border-gray-800">
                   <div className="flex items-center gap-2 mb-1.5 text-gray-400 px-1">
                     <StickyNote size={12} />
                     <span className="text-[8px] font-black uppercase tracking-[0.15em]">{t("views.calFreeNotes")}</span>
@@ -778,7 +782,7 @@ export default function CalendarView({
                     }
                     className="w-full bg-transparent border-none p-1 text-[10px] font-medium dark:text-gray-300 placeholder:text-gray-300 dark:placeholder:text-gray-700 focus:ring-0 outline-none resize-none h-16"
                   />
-                </div>
+                </div>}
               </div>
             </div>
           );

@@ -25,6 +25,7 @@ export async function POST(request: NextRequest) {
     if (!t) return NextResponse.json({ error: "not_found" }, { status: 404 });
     return NextResponse.json(t);
   } catch (e) {
+    if (e instanceof Error && e.message === "conflict") return NextResponse.json({ error: "conflict" }, { status: 409 });
     if (e instanceof Error && e.message === "workspace_read_only") {
       return NextResponse.json({ error: "workspace_read_only" }, { status: 403 });
     }

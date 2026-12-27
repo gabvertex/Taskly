@@ -4,6 +4,10 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val signing = java.util.Properties()
+val keyFile = rootProject.file("key.properties")
+if (keyFile.exists()) keyFile.inputStream().use { signing.load(it) }
+
 android {
     namespace = "com.taskly.taskly"
     compileSdk = flutter.compileSdkVersion
@@ -25,11 +29,30 @@ android {
         versionName = flutter.versionName
     }
 
+    signingConfigs {
+        create("release") {
+            if (keyFile.exists()) {
+                keyAlias = signing.getProperty("keyAlias")
+                keyPassword = signing.getProperty("keyPassword")
+                storeFile = file(signing.getProperty("storeFile"))
+                storePassword = signing.getProperty("storePassword")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            signingConfig = signingConfigs.getByName("release")
+        }
+    }
+}
+
+tasks.configureEach {
+    if (name == "preReleaseBuild") {
+        doFirst {
+            check(listOf("storeFile", "keyAlias", "storePassword", "keyPassword").all {
+                !signing.getProperty(it).isNullOrBlank()
+            }) { "Configure android/key.properties before building a release." }
         }
     }
 }

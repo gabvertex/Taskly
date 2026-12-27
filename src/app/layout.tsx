@@ -146,9 +146,9 @@ export default function RootLayout({ children }) {
               (function(){
                 try{
                   window.addEventListener('error', function(e){
-                    try{ fetch('/api/analytics/events', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({events:[{name:'error',payload:{message:e.message,stack:e.error?e.error.stack:null},url:location.pathname,ts:Date.now()}]})})}catch(e){}
+                    try{ fetch('/api/analytics/events', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({events:[{name:'error',payload:{message:e.message,stack:e.error?e.error.stack:null},url:location.pathname,ts:Date.now()}]})}).catch(function(){})}catch(e){}
                   });
-                  try{ fetch('/api/analytics/events', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({events:[{name:'pageview',payload:{},url:location.pathname,ts:Date.now()}]})})}catch(e){}
+                  try{ fetch('/api/analytics/events', {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({events:[{name:'pageview',payload:{},url:location.pathname,ts:Date.now()}]})}).catch(function(){})}catch(e){}
                 }catch(e){}
               })();
             `,

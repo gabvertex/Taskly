@@ -61,7 +61,10 @@ import { motion, AnimatePresence } from "framer-motion";
 import AIPanel from "../../components/AIPanel";
 import PageCard from "../../components/PageCard";
 import { useUserData } from "../../hooks/useUserData";
-import { currentAccount, localKey } from "../../lib/api";
+import { localDay } from "../../lib/taskFeed";
+import { useWorkspace } from "../../hooks/useWorkspace";
+import { Today, Agenda, Capture, SyncStatus } from "../../components/Today";
+import { localKey } from "../../lib/api";
 import { normalizeIconKey, resolvePageIcon } from "../../lib/pageIcons";
 import { getCatalogIcon } from "../../lib/lucideCatalog";
 import { useLanguage } from "../../lib/LanguageContext";
@@ -74,7 +77,7 @@ import {
   restorePageCascade,
   softDeletePageCascade,
 } from "../../lib/trashUtils";
-import { parseNaturalDate, loadTasksFromStorage, saveTasksToStorage, purgeExpiredTasksLocal } from "../../lib/taskModel";
+import { parseNaturalDate } from "../../lib/taskModel";
 import { trackOnboardingEvent } from "../../hooks/useOnboarding";
 import { notifyLocal, readPref, readUserPrefs } from "../../lib/prefs";
 
@@ -152,10 +155,11 @@ function DashboardContent() {
   const [isSidebarPeekOpen, setIsSidebarPeekOpen] = useState(false); // kept for future use, not used by hover
   const [planNotice, setPlanNotice] = useState<string | null>(null);
 
+  const data = useUserData(true);
+  const { feed, update, status, resolve } = useWorkspace(data);
+  const tasks = feed.filter(t => !t.deleted);
   const {
     user,
-    tasks,
-    setTasks,
     goals,
     setGoals,
     ideas,
@@ -168,35 +172,15 @@ function DashboardContent() {
     subscription,
     loading,
     hasLoadedUserData,
-    pageSync,
     loadError,
-  } = useUserData();
+  } = data;
 
   const activePageId = searchParams.get("page");
   const activeType = searchParams.get("type");
   const focusTitleParam = searchParams.get("focusTitle");
 
-  // Stat live per l'onboarding dinamico (riletti ad ogni render)
-  const [liveOnboardingTasks, setLiveOnboardingTasks] = useState(0);
-  const [liveOnboardingDone, setLiveOnboardingDone] = useState(0);
-  useEffect(() => {
-    const refresh = () => {
-      try {
-        const raw = localStorage.getItem(localKey("taskly_tasks_v1"));
-        const list = raw ? JSON.parse(raw) : [];
-        const active = Array.isArray(list) ? list.filter((t: any) => !t?.deleted) : [];
-        setLiveOnboardingTasks(active.length);
-        setLiveOnboardingDone(active.filter((t: any) => t?.status === "done").length);
-      } catch {}
-    };
-    refresh();
-    window.addEventListener("taskly-tasks-updated", refresh);
-    window.addEventListener("storage", refresh);
-    return () => {
-      window.removeEventListener("taskly-tasks-updated", refresh);
-      window.removeEventListener("storage", refresh);
-    };
-  }, []);
+  const liveOnboardingTasks = tasks.length;
+  const liveOnboardingDone = tasks.filter(task => task.status === "done").length;
   const activePage = (pages || []).find(
     (page) => String(page.id) === String(activePageId),
   );
@@ -213,7 +197,6 @@ function DashboardContent() {
   const [isPageMenuOpen, setIsPageMenuOpen] = useState(false);
   const [isShareOpen, setIsShareOpen] = useState(false);
   const [templateToast, setTemplateToast] = useState<string | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
   const [pageLinkCopied, setPageLinkCopied] = useState(false);
 
   const handleCopyPageLink = (pageId: string) => {
@@ -466,11 +449,6 @@ function DashboardContent() {
         const { kept } = purgeExpiredPages(cur);
         return kept.length === cur.length ? prev : kept;
       });
-      try {
-        const current = loadTasksFromStorage();
-        const { kept } = purgeExpiredTasksLocal(current);
-        if (kept.length !== current.length) saveTasksToStorage(kept);
-      } catch {}
     };
     cleanup();
     const interval = setInterval(cleanup, 3600000);
@@ -618,14 +596,6 @@ function DashboardContent() {
     setPages((prev) => hardDeletePageCascade(Array.isArray(prev) ? prev : [], id));
   };
 
-  const purgeExpiredTrashPages = () => {
-    setPages((prev) => {
-      const cur = Array.isArray(prev) ? prev : [];
-      const { kept } = purgeExpiredPages(cur);
-      return kept.length === cur.length ? prev : kept;
-    });
-  };
-
   const updatePage = (id, updates) => {
     setPages((prev) => {
       const cur = Array.isArray(prev) ? prev : [];
@@ -716,10 +686,10 @@ function DashboardContent() {
       if (Notification.permission !== "granted") return;
       const prefs = readUserPrefs();
       if (prefs.notifTaskDue) {
-        const today = new Date().toISOString().split("T")[0];
+        const today = localDay();
         const due = (Array.isArray(tasks) ? tasks : []).filter((tk: any) => {
           if (!tk || tk.deleted || tk.status === "done" || tk.completed) return false;
-          if (tk.priority !== "Alta") return false;
+          if (!["high", "urgent", "Alta"].includes(tk.priority)) return false;
           const d = String(tk.deadline || tk.dueDate || "").slice(0, 10);
           return d !== "" && d <= today;
         });
@@ -738,7 +708,7 @@ function DashboardContent() {
         try {
           const raw = localStorage.getItem(localKey("meetings_data"));
           const list = raw ? JSON.parse(raw) : [];
-          const today = new Date().toISOString().split("T")[0];
+          const today = localDay();
           const todays = (Array.isArray(list) ? list : []).filter(
             (m: any) => m && String(m.date || "").slice(0, 10) === today,
           );
@@ -1343,10 +1313,7 @@ function DashboardContent() {
       const { id, pageLabel, permanent } = action.payload || {};
       const target = findTargetPage(id ?? action.payload?.pageId, pageLabel ?? action.payload?.pageLabel);
       if (!target) return { ok: false, message: t("d.actDelNotFound") };
-      if (permanent) {
-        permanentlyDelete(target.id);
-        return { ok: true, message: tWith("d.actDeletedForever", { name: target.label }) };
-      }
+      if (permanent || target.locked) return { ok: false, message: "Per questa operazione apri la pagina o il cestino." };
       deletePage(target.id);
       return { ok: true, message: tWith("d.actMovedTrash", { name: target.label }) };
     }
@@ -1358,14 +1325,6 @@ function DashboardContent() {
       if (!target.deleted) return { ok: true, message: tWith("d.actNotInTrash", { name: target.label }) };
       restorePage(target.id);
       return { ok: true, message: tWith("d.actRestored", { name: target.label }) };
-    }
-
-    if (action.type === "permanently_delete_page") {
-      const { id, pageLabel } = action.payload || {};
-      const target = findTargetPage(id ?? action.payload?.pageId, pageLabel ?? action.payload?.pageLabel, true);
-      if (!target) return { ok: false, message: "Pagina da eliminare non trovata." };
-      permanentlyDelete(target.id);
-      return { ok: true, message: `Pagina "${target.label}" eliminata definitivamente.` };
     }
 
     return { ok: false, message: tWith("d.actUnsupported", { type: action.type }) };
@@ -1391,13 +1350,15 @@ function DashboardContent() {
   }, [activePage, pages, searchParams]);
 
   const renderActiveView = () => {
+    if (searchParams.get("view") === "today") return <Today tasks={tasks} update={update} pages={pages} restorePage={copy => setPages(prev => [...prev,copy])} />;
+    if (searchParams.get("view") === "calendar") return <Agenda tasks={tasks} update={update} />;
     if (searchParams.get("view") === "inbox") {
       return <WorkspaceInbox pages={Array.isArray(pages) ? pages : []} />;
     }
     // If view query param is mytasks, show MyTasksView
     if (searchParams.get("view") === "mytasks") {
       return (
-        <MyTasksView
+        <MyTasksView tasks={feed} updateTasks={update}
           allPages={pages}
           onNavigateToPage={(pId) => router.push(`/dashboard?page=${pId}`)}
         />
@@ -1418,7 +1379,7 @@ function DashboardContent() {
           onRestorePage={restorePage}
           onPermanentlyDeletePage={permanentlyDelete}
           onEmptyTrashPages={emptyTrashPages}
-          onPurgeExpiredPages={purgeExpiredTrashPages}
+          tasks={feed} setTasks={update}
         />
       );
     }
@@ -1678,19 +1639,8 @@ function DashboardContent() {
     }
 
     const liveStats = (() => {
-      let tasksCount = 0;
-      let completedTasks = 0;
-      try {
-        const raw = localStorage.getItem(localKey("taskly_tasks_v1"));
-        if (raw) {
-          const list = JSON.parse(raw);
-          if (Array.isArray(list)) {
-            const active = list.filter((x: any) => !x?.deleted);
-            tasksCount = active.length;
-            completedTasks = active.filter((x: any) => x?.status === "done").length;
-          }
-        }
-      } catch {}
+      const tasksCount = liveOnboardingTasks;
+      const completedTasks = liveOnboardingDone;
       const livePages = (pages || []).filter((p) => !p?.deleted);
       let searchUsed = false;
       let dashboardCustomized = false;
@@ -1755,6 +1705,7 @@ function DashboardContent() {
             </span>
           </div>
         )}
+        <Today compact tasks={tasks} update={update} pages={pages} />
         <OnboardingChecklist
           liveStats={liveStats}
           useCaseLabel={obUseCase}
@@ -1892,36 +1843,6 @@ const ensureTab = React.useCallback((page: any) => {
     );
   }, [openTabs]);
 
-  useEffect(() => {
-    if (!pageSync || pageSync.owner !== currentAccount()) return;
-    let active = true;
-    let delay = 2000;
-    let timer: ReturnType<typeof setTimeout>;
-    if (!pageSync.stage(pages)) {
-      setSaveError("Memoria locale piena. Tieni aperta la pagina fino al salvataggio.");
-    }
-    const save = async () => {
-      clearTimeout(timer);
-      await pageSync.flush();
-      if (!active) return;
-      if (pageSync.remaining) {
-        setSaveError("Modifiche non ancora salvate sul server. Riprovo automaticamente.");
-        timer = setTimeout(save, delay);
-        delay = Math.min(delay * 2, 60000);
-      } else {
-        setSaveError(null);
-      }
-    };
-    if (!pageSync.remaining) return;
-    timer = setTimeout(save, 500);
-    window.addEventListener("online", save);
-    return () => {
-      active = false;
-      clearTimeout(timer);
-      window.removeEventListener("online", save);
-    };
-  }, [pages, pageSync]);
-
   // Closing a tab must also fix the URL when the closed tab is the active one,
   // otherwise we stay on a page whose tab no longer exists in the bar.
   const closeTab = (tabId) => {
@@ -1956,6 +1877,7 @@ const ensureTab = React.useCallback((page: any) => {
     });
   };
 
+  if (loading) return <DashboardLoading />;
   if (loadError) {
     return (
       <main className="min-h-screen grid place-content-center text-center gap-4">
@@ -1997,8 +1919,6 @@ const ensureTab = React.useCallback((page: any) => {
                 onAddPage={addPage}
                 onDeletePage={deletePage}
                 onUpdatePage={(id, updates) => updatePage(id, updates)}
-                onPermanentlyDeletePage={permanentlyDelete}
-                onRestorePage={restorePage}
                 onOpenPage={ensureTab}
                 isModalOpen={isModalOpen}
                 setIsModalOpen={setIsModalOpen}
@@ -2043,8 +1963,6 @@ const ensureTab = React.useCallback((page: any) => {
               onAddPage={addPage}
               onDeletePage={deletePage}
               onUpdatePage={(id, updates) => updatePage(id, updates)}
-              onPermanentlyDeletePage={permanentlyDelete}
-              onRestorePage={restorePage}
               onOpenPage={ensureTab}
               isModalOpen={isModalOpen}
               setIsModalOpen={setIsModalOpen}
@@ -2058,11 +1976,7 @@ const ensureTab = React.useCallback((page: any) => {
       <main
         className={`transition-all duration-300 ${shouldShowSidebar ? "md:pl-64 pl-0" : "pl-0"}`}
       >
-        {saveError && (
-          <div role="alert" className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[100] px-5 py-3 rounded-xl bg-red-700 text-sm text-white">
-            {saveError}
-          </div>
-        )}
+        <SyncStatus status={status} resolve={resolve} />
         {/* Sticky Notion-style Compact Header — trasparente */}
         <div className="sticky top-0 z-50 h-13 border-b border-transparent bg-transparent px-3 sm:px-4 flex items-center justify-between gap-2">
           {/* Sinistra: Apri Sidebar (solo quando è chiusa: il chiudi vive
@@ -2083,6 +1997,9 @@ const ensureTab = React.useCallback((page: any) => {
               </>
             )}
 
+            <Capture update={update} addNote={value => addPage({
+              type: "empty", label: value.slice(0, 60), initialData: { blocks: [{ id: crypto.randomUUID(), type: "text", content: value }], tags: [] },
+            })} />
             {/* Route Breadcrumb Path Navigator */}
             <nav
               aria-label="Percorso di navigazione"
@@ -2743,9 +2660,8 @@ const ensureTab = React.useCallback((page: any) => {
           // Seed primo task solo se l'utente non ne ha gia'
           if (firstTaskTitle && firstTaskTitle.trim() && !skippedSteps.includes("create_task")) {
             const { title: parsedTitle, deadline } = parseNaturalDate(firstTaskTitle.trim());
-            const existingTasks = loadTasksFromStorage();
             const firstTask = {
-              id: `task_onboarding_${Date.now()}`,
+              id: crypto.randomUUID(),
               title: parsedTitle || firstTaskTitle.trim(),
               status: "todo" as const,
               priority: "medium" as const,
@@ -2754,7 +2670,7 @@ const ensureTab = React.useCallback((page: any) => {
               tags: [],
               createdAt: new Date().toISOString(),
             };
-            saveTasksToStorage([firstTask, ...existingTasks]);
+            update(prev => [firstTask, ...prev]);
             trackOnboardingEvent("task_created");
           }
           // Pagina da template solo se l'utente non ha gia' pagine.

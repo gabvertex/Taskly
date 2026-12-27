@@ -366,20 +366,22 @@ async function createTask(userId: string, body: any) {
   const supabase = getSupabase();
   const { data, error } = await supabase
     .from("tasks")
-    .insert(
-      taskRowFromPayload(userId, {
+    .insert({
+      ...(workspaceId === "personal" && isUuid(body.id) ? { id: body.id } : {}),
+      ...taskRowFromPayload(userId, {
         ...body,
         workspaceId,
         createdBy: userId,
       }),
-    )
+    })
     .select("*")
     .maybeSingle();
+  if (error?.code === "23505") throw new Error("conflict");
   if (error) throw error;
   return mapTask(data);
 }
 
-async function updateTask(userId: string, taskId: string, body: any) {
+async function updateTask(userId: string, taskId: string, body: any, revision?: string | null) {
   const supabase = getSupabase();
   const existing = await getTask(userId, taskId);
   if (!existing) return null;
@@ -389,7 +391,12 @@ async function updateTask(userId: string, taskId: string, body: any) {
   ) {
     throw new Error("workspace_read_only");
   }
-  const next: any = taskRowFromPayload(userId, { ...existing, ...body });
+  const merged = { ...existing, ...body };
+  if ("dueDate" in body || "deadline" in body) {
+    merged.dueDate = body.dueDate ?? body.deadline ?? null;
+    merged.deadline = null;
+  }
+  const next: any = taskRowFromPayload(userId, merged);
   next.user_id = existing.userId;
   next.workspace_id = existing.workspaceId;
   next.created_by = existing.createdBy;
@@ -397,12 +404,13 @@ async function updateTask(userId: string, taskId: string, body: any) {
   delete next.created_at;
   let query = supabase.from("tasks").update(next).eq("id", taskId);
   if (existing.workspaceId === "personal") query = query.eq("user_id", userId);
+  if (revision) query = query.eq("updated_at", revision);
   const { data, error } = await query.select("*").maybeSingle();
   if (error) throw error;
   return mapTask(data);
 }
 
-async function deleteTask(userId: string, taskId: string) {
+async function deleteTask(userId: string, taskId: string, revision?: string | null) {
   const supabase = getSupabase();
   const task = await getTask(userId, taskId);
   if (!task) return false;
@@ -424,7 +432,9 @@ async function deleteTask(userId: string, taskId: string) {
   }
   let query = supabase.from("tasks").delete().eq("id", taskId);
   if (task.workspaceId === "personal") query = query.eq("user_id", userId);
-  const { error } = await query;
+  if (revision) query = query.eq("updated_at", revision);
+  const { data, error } = await query.select("id");
+  if (!error && revision && !data?.length) throw new Error("conflict");
   if (error) throw error;
   return true;
 }
@@ -1122,7 +1132,7 @@ async function syncPages(userId: string, pages: any[]) {
 }
 
 // -------- granular page CRUD (structured persistence) --------
-async function createPageRow(userId: string, page: any) {
+async function createPageRow(userId: string, page: any, createOnly = false) {
   const supabase = getSupabase();
   const { data: maxRow, error: orderError } = await supabase
     .from("pages")
@@ -1140,10 +1150,11 @@ async function createPageRow(userId: string, page: any) {
     .maybeSingle();
   if (error) throw error;
   // Un POST ritentato dopo una risposta persa trova la riga già presente.
+  if (createOnly && !data) throw new Error("conflict");
   return data ? mapPage(data) : updatePageRow(userId, String(page.id), page);
 }
 
-async function updatePageRow(userId: string, id: string, patch: any) {
+async function updatePageRow(userId: string, id: string, patch: any, revision?: string | null) {
   const supabase = getSupabase();
   // PATCH reale: aggiorna SOLO i campi presenti in `patch`.
   // La vecchia versione ricostruiva l'intera riga da patch → label/type/data
@@ -1175,25 +1186,19 @@ async function updatePageRow(userId: string, id: string, patch: any) {
   if (Object.keys(meta).length > 0) updates.meta = meta;
   if (patch.sortOrder !== undefined) updates.sort_order = toSafeOrder(patch.sortOrder);
   else if (patch.order !== undefined) updates.sort_order = toSafeOrder(patch.order);
-  const { data, error } = await supabase
-    .from("pages")
-    .update(updates)
-    .eq("user_id", userId)
-    .eq("id", String(id))
-    .select("*")
-    .maybeSingle();
+  let query = supabase.from("pages").update(updates).eq("user_id", userId).eq("id", String(id));
+  if (revision) query = query.eq("updated_at", revision);
+  const { data, error } = await query.select("*").maybeSingle();
   if (error) throw error;
   return mapPage(data);
 }
 
-async function deletePageRow(userId: string, id: string) {
-  const supabase = getSupabase();
-  const { error } = await supabase
-    .from("pages")
-    .delete()
-    .eq("user_id", userId)
-    .eq("id", String(id));
+async function deletePageRow(userId: string, id: string, revision?: string | null) {
+  let query = getSupabase().from("pages").delete().eq("user_id", userId).eq("id", String(id));
+  if (revision) query = query.eq("updated_at", revision);
+  const { data, error } = await query.select("id");
   if (error) throw error;
+  if (revision && !data?.length) throw new Error("conflict");
   return true;
 }
 

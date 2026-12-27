@@ -170,8 +170,8 @@ function setupAuthIPC(): void {
 function startBackendServer(): void {
   try {
     console.log("[Electron Main] Starting integrated Express backend server...");
-    // Requiring index.ts executes it and starts the minimal Express server
-    require("./server/index.ts");
+    // Il pacchetto contiene solo il CommonJS compilato, senza ts-node.
+    require("./server-dist/index.js");
     console.log("[Electron Main] Express backend server initialized.");
   } catch (error) {
     console.error("[Electron Main] Error starting Express backend:", error);
@@ -243,6 +243,7 @@ async function startWebServer(): Promise<void> {
     cwd: root,
     env: {
       ...process.env,
+      ELECTRON_RUN_AS_NODE: "1",
       NODE_OPTIONS: "",
       NODE_ENV: "production",
       PORT: String(FRONTEND_PORT),
@@ -253,6 +254,7 @@ async function startWebServer(): Promise<void> {
   webServerProc.stdout?.on("data", (chunk: Buffer) => process.stdout.write(`[web] ${chunk}`));
   webServerProc.stderr?.on("data", (chunk: Buffer) => process.stderr.write(`[web] ${chunk}`));
   webServerProc.on("exit", (code) => {
+    if (code && !mainWindow) app.quit();
     console.log(`[Electron Main] Web server exited (code=${code}).`);
     webServerProc = null;
   });
@@ -304,6 +306,7 @@ function createWindow(): void {
 
   mainWindow.on("closed", () => {
     mainWindow = null;
+    badgeWindow?.destroy();
   });
 
   setupAudioDetection();
@@ -315,7 +318,6 @@ app.whenReady().then(async () => {
 
   setupBadgeIPC();
   setupAuthIPC();
-  createBadgeWindow();
 
   // In production, start the servers from Electron itself
   if (!isDev) {
@@ -335,6 +337,7 @@ app.whenReady().then(async () => {
     }
   }
 
+  createBadgeWindow();
   createWindow();
 
   app.on("activate", () => {
@@ -344,7 +347,10 @@ app.whenReady().then(async () => {
   });
 });
 
-// Clean up servers on exit
+// Anche app.quit() prima dell’apertura della finestra deve chiudere Next.
+app.on("before-quit", () => {
+  webServerProc?.kill();
+});
 app.on("window-all-closed", () => {
   console.log("[Electron Main] All windows closed. Cleaning up servers and exiting...");
 

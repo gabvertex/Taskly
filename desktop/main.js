@@ -201,8 +201,8 @@ function setupAuthIPC() {
 function startBackendServer() {
     try {
         console.log("[Electron Main] Starting integrated Express backend server...");
-        // Requiring index.ts executes it and starts the minimal Express server
-        require("./server/index.ts");
+        // Il pacchetto contiene solo il CommonJS compilato, senza ts-node.
+        require("./server-dist/index.js");
         console.log("[Electron Main] Express backend server initialized.");
     }
     catch (error) {
@@ -271,6 +271,7 @@ async function startWebServer() {
         cwd: root,
         env: {
             ...process.env,
+            ELECTRON_RUN_AS_NODE: "1",
             NODE_OPTIONS: "",
             NODE_ENV: "production",
             PORT: String(FRONTEND_PORT),
@@ -281,6 +282,8 @@ async function startWebServer() {
     webServerProc.stdout?.on("data", (chunk) => process.stdout.write(`[web] ${chunk}`));
     webServerProc.stderr?.on("data", (chunk) => process.stderr.write(`[web] ${chunk}`));
     webServerProc.on("exit", (code) => {
+        if (code && !mainWindow)
+            electron_1.app.quit();
         console.log(`[Electron Main] Web server exited (code=${code}).`);
         webServerProc = null;
     });
@@ -326,6 +329,7 @@ function createWindow() {
     }
     mainWindow.on("closed", () => {
         mainWindow = null;
+        badgeWindow?.destroy();
     });
     setupAudioDetection();
 }
@@ -334,7 +338,6 @@ electron_1.app.whenReady().then(async () => {
     console.log(`[Electron Main] App ready. Running in ${isDev ? "DEVELOPMENT" : "PRODUCTION"} mode.`);
     setupBadgeIPC();
     setupAuthIPC();
-    createBadgeWindow();
     // In production, start the servers from Electron itself
     if (!isDev) {
         // 1. Env runtime (prima di qualsiasi server)
@@ -351,6 +354,7 @@ electron_1.app.whenReady().then(async () => {
             return;
         }
     }
+    createBadgeWindow();
     createWindow();
     electron_1.app.on("activate", () => {
         if (electron_1.BrowserWindow.getAllWindows().length === 0) {
@@ -358,7 +362,10 @@ electron_1.app.whenReady().then(async () => {
         }
     });
 });
-// Clean up servers on exit
+// Anche app.quit() prima dell’apertura della finestra deve chiudere Next.
+electron_1.app.on("before-quit", () => {
+    webServerProc?.kill();
+});
 electron_1.app.on("window-all-closed", () => {
     console.log("[Electron Main] All windows closed. Cleaning up servers and exiting...");
     // Termina il child process del web server standalone

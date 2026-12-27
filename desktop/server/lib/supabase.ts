@@ -27,7 +27,7 @@ function getSupabase() {
   return client;
 }
 
-async function ensureProfile(id, { name, email, picture } = {}) {
+async function ensureProfile(id: string, { name, email, picture }: { name?: string; email?: string; picture?: string } = {}) {
   const supabase = getSupabase();
   const { data: existing } = await supabase
     .from("profiles")
@@ -43,7 +43,7 @@ async function ensureProfile(id, { name, email, picture } = {}) {
       picture: picture || null,
     });
   } else if (name !== undefined || picture !== undefined) {
-    const patch = {};
+    const patch: { name?: string; picture?: string } = {};
     if (name !== undefined) patch.name = name;
     if (picture !== undefined) patch.picture = picture;
     await supabase.from("profiles").update(patch).eq("id", id);
