@@ -604,6 +604,7 @@ create policy "integrations_update_own" on public.integrations
 create policy "integrations_delete_own" on public.integrations
   for delete using (auth.uid() = user_id);
 
+-- Apply support-requests.sql separately on Supabase for private support and retention.
 -- Everyone may write analytics events (used by the public marketing pages),
 -- but reads are reserved for the service role: the anon key is a public
 -- client credential, so a `using (true)` SELECT policy would expose every

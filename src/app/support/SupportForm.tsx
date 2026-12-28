@@ -7,11 +7,11 @@ const contact = "gabriele.forestieri0912@gmail.com";
 async function submitFromBrowser(name: string, email: string, message: string) {
   const response = await fetch("https://formsubmit.co/ajax/" + contact, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    headers: { Accept: "application/json" },
     credentials: "omit",
     redirect: "error",
     signal: AbortSignal.timeout(105_000),
-    body: JSON.stringify({
+    body: new URLSearchParams({
       ...(name.trim() && { name: name.trim() }),
       ...(email.trim() && { email: email.trim() }),
       message: message.trim(),
@@ -29,6 +29,7 @@ export default function SupportForm() {
   const [message, setMessage] = useState("");
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
+  const [reference, setReference] = useState("");
   const [problem, setProblem] = useState("auth.supportError");
   const [status, setStatus] = useState<"idle" | "sending" | "success" | "error">("idle");
 
@@ -50,16 +51,26 @@ export default function SupportForm() {
     setStatus("sending");
 
     try {
-      const res = await fetch("/api/support", {
+      const fields = { message, email, name, website: new FormData(e.currentTarget).get("website") };
+      const submit = (saveOnly: boolean) => fetch("/api/support", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        signal: AbortSignal.timeout(120_000),
-        body: JSON.stringify({ message, email, name, website: new FormData(e.currentTarget).get("website") }),
+        signal: AbortSignal.timeout(saveOnly ? 12_000 : 120_000),
+        body: JSON.stringify({ ...fields, saveOnly }),
       });
-
-      const result = await res.json().catch(() => null);
-      const retry = res.status === 502 && result?.error === "provider_rejected" && result?.retryInBrowser === true;
-      if ((res.ok && result?.success === true) || (retry && await submitFromBrowser(name, email, message))) {
+      let res = await submit(false);
+      let result = await res.json().catch(() => null);
+      let sent = res.ok && result?.success === true;
+      if (res.status === 502 && result?.error === "provider_rejected" && result?.retryInBrowser === true) {
+        sent = await submitFromBrowser(name, email, message).catch(() => false);
+        if (!sent) {
+          res = await submit(true);
+          result = await res.json().catch(() => null);
+        }
+      }
+      const saved = res.status === 201 && result?.saved === true && typeof result.reference === "string" && result.reference;
+      if (sent || saved) {
+        setReference(saved || "");
         setStatus("success");
         setMessage("");
         setEmail("");
@@ -84,8 +95,10 @@ export default function SupportForm() {
             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
           </svg>
         </div>
-        <h3 className="text-xl font-bold text-gray-900 dark:text-gray-100 mb-2">{t("auth.supportSentTitle")}</h3>
-        <p className="text-gray-500 mb-6">{t("auth.supportSentBody")}</p>
+        <h3 className="text-xl font-bold text-gray-900 dark:text-gray-100 mb-2">{t(reference ? "auth.supportSavedTitle" : "auth.supportSentTitle")}</h3>
+        <p className="text-gray-500 mb-6">{t(reference ? "auth.supportSavedBody" : "auth.supportSentBody")}
+          {reference && <code className="mt-2 block break-all text-sm">{reference}</code>}
+        </p>
         <button
           onClick={() => setStatus("idle")}
           className="text-sm font-semibold text-cyan-600 hover:text-cyan-700"

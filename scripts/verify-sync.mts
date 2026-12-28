@@ -347,8 +347,17 @@ const { POST: support } = await import("../src/app/api/support/route");
 const formRequest = (data: object) => request("support", "POST", data, {"Content-Type":"application/json"});
 const form = { name:" QA ", email:"qa@example.invalid", message:" Test ", _cc:"ignored@example.invalid" };
 let deliveries = 0;
+let stored = 0;
+let acceptSupport = false;
+let lastSupport: Record<string, unknown> = {};
 let reply = () => Response.json({ success: "true" });
 globalThis.fetch = async (input, init) => {
+  if (String(input).includes("/rest/v1/support_requests?")) {
+    stored++;
+    lastSupport = JSON.parse(String(init?.body));
+    return acceptSupport ? Response.json({id:"test-receipt"}, {status:201}) :
+      Response.json({message:"private db error"}, {status:400});
+  }
   deliveries++;
   assert.equal(String(input), "https://formsubmit.co/ajax/test-endpoint-0001");
   assert.equal(init?.method, "POST");
@@ -364,6 +373,7 @@ for (const fields of [{message:" "}, {website:"spam"}, {name:"a\nb"}, {email:"@i
   assert.equal((await support(formRequest({...form, ...fields}))).status, 400);
 }
 assert.equal(deliveries, 0);
+assert.equal(stored, 0);
 assert.deepEqual(await (await support(formRequest(form))).json(), { success:true });
 reply = () => Response.json({success:"false", message:"Please activate your form"});
 assert.equal((await support(formRequest(form))).status, 503);
@@ -387,6 +397,22 @@ reply = () => { throw new TypeError("fetch failed"); };
 assert.deepEqual(await (await support(formRequest(form))).json(), {error:"provider_unreachable"});
 reply = () => new Response("", {status:429});
 assert.equal((await support(formRequest(form))).status, 429);
+acceptSupport = true;
+const beforeStorage = deliveries;
+assert.equal((await support(formRequest({...form, website:"bot", saveOnly:true}))).status,400);
+const savedForm = await support(formRequest({...form,saveOnly:true}));
+assert.equal(savedForm.status,201);
+assert.deepEqual(await savedForm.json(),{saved:true,reference:"test-receipt"});
+assert.deepEqual(lastSupport,{name:"QA",email:form.email,message:"Test",reason:"browser_unconfirmed"});
+assert.equal(deliveries,beforeStorage);
+reply = () => { throw new DOMException("timeout", "TimeoutError"); };
+assert.deepEqual(await (await support(formRequest(form))).json(), {saved:true,reference:"test-receipt"});
+assert.equal(lastSupport.reason,"provider_timeout");
+assert.equal(deliveries,beforeStorage + 1);
+const writesAfterTimeout = stored;
+reply = () => Response.json({success:true});
+assert.deepEqual(await (await support(formRequest(form))).json(), {success:true});
+assert.equal(stored,writesAfterTimeout);
 delete process.env.UPSTASH_REDIS_REST_URL;
 delete process.env.RATE_LIMIT_DISABLED;
 const {checkRateLimit} = await import("../src/lib/server/rateLimit");
