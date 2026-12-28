@@ -21,16 +21,22 @@ export default function LoginPage() {
   const [recovery, setRecovery] = useState<"request" | "reset" | null>(null);
   const [notice, setNotice] = useState("");
   const recoveryCode = React.useRef("");
+  const recoveryHash = React.useRef("");
 
   useEffect(() => {
     const url = new URL(window.location.href);
     const code = url.searchParams.get("code");
-    if (code) {
-      recoveryCode.current = code;
+    const tokenHash = new URLSearchParams(url.hash.slice(1)).get("recovery");
+    if (url.searchParams.has("error") && url.searchParams.has("error_code")) {
+      setError(t("auth.recoveryFailed"));
+      window.history.replaceState(null, "", "/login");
+    } else if (code || tokenHash) {
+      recoveryHash.current = tokenHash || "";
+      recoveryCode.current = code || "";
       setRecovery("reset");
       window.history.replaceState(null, "", "/login");
     }
-  }, []);
+  }, [t]);
 
   const handleRecovery = async (e: FormEvent) => {
     e.preventDefault();
@@ -40,10 +46,13 @@ export default function LoginPage() {
     try {
       await axios.post("/api/auth/recovery", recovery === "request"
         ? { email }
-        : { code: recoveryCode.current, password });
+        : recoveryHash.current
+          ? { tokenHash: recoveryHash.current, password }
+          : { code: recoveryCode.current, password });
       setNotice(t(recovery === "request" ? "auth.recoverySent" : "auth.recoveryDone"));
       setPassword("");
       recoveryCode.current = "";
+      recoveryHash.current = "";
       setRecovery(null);
     } catch {
       setError(t("auth.recoveryFailed"));
@@ -198,6 +207,7 @@ export default function LoginPage() {
                   {recovery ? t(recovery === "request" ? "auth.recoveryRequest" : "auth.recoverySave") : loading ? t("auth.signingIn") : t("auth.signIn")}
                 </Button>
                 {recovery && <button type="button" className="text-sm underline" onClick={() => {
+                  recoveryHash.current = ""; recoveryCode.current = "";
                   setError(""); setPassword(""); setRecovery(null);
                 }}>{t("auth.signIn")}</button>}
               </form>

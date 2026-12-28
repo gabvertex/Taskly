@@ -60,6 +60,8 @@ Per estrarre i JSON, aggiungere a `-Verify $ultima.FullName` l'opzione `-ExportT
 ## Configurazione dei servizi
 
 1. **Brevo Free**. SMTP attivo su Supabase Auth il 28 dicembre 2026 con mittente verificato, nome Taskly e porta 587. Dopo il salvataggio, verificate le impostazioni ricaricando la dashboard. La registrazione dal sito ha creato un account già confermato senza invio di email. La richiesta di recupero ha restituito 200 e l'email di Taskly è arrivata tramite Brevo nella posta in arrivo della casella di prova. L'account temporaneo è stato eliminato. Il collaudo ha verificato il recapito senza utilizzare il link. Per la produzione è preferibile un dominio proprio autenticato. Ruotare la chiave SMTP dedicata prima del 28 dicembre 2027 o se scade dopo 90 giorni di inattività. Seguire la [guida Brevo](https://developers.brevo.com/docs/supabase-smtp-integration) e salvare la chiave soltanto nel campo password di Supabase.
+   Per il modello Reset password di Supabase usare il link `https://taskly-productivity.vercel.app/login#recovery={{ .TokenHash }}` con il dominio di produzione. Il frammento viene rimosso dalla barra degli indirizzi. Il server verifica il token al salvataggio della password e mantiene il controllo PKCE nello stesso browser. Riprovare dopo ogni cambio di dominio o provider.
+
 2. **Stripe**. Nel [selettore dell'account](https://docs.stripe.com/sandboxes) di Vertex aprire Sandboxes. Scegliere una sandbox dedicata o crearne una vuota chiamata Taskly Test. Autorizzare l'accesso alla sandbox dal collegamento di gestione del connettore Stripe. Verificare che il connettore mostri un ambiente di prova separato prima di creare tariffe e webhook di test. Non modificare la configurazione reale di Vercel.
 
 ## Pagamenti del 28 dicembre

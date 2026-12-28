@@ -1,10 +1,31 @@
 import { NextRequest, NextResponse } from "next/server";
-import { createAuthClient } from "@/lib/server/supabase";
+import { createAuthClient, SUPABASE_URL } from "@/lib/server/supabase";
 import { APP_URL } from "@/lib/site";
 
 const cookie = "taskly_recovery";
 const verifierKey = "recovery-code-verifier";
 const invalid = () => NextResponse.json({ ok: false }, { status: 400 });
+
+// Consume the one-time token only on password submission. A scanner opening the
+// email link never hits /verify. Only the server chooses the provider and callback.
+async function recoveryCode(tokenHash: unknown) {
+  if (!SUPABASE_URL || typeof tokenHash !== "string" ||
+      !/^[a-zA-Z0-9_-]{32,160}$/.test(tokenHash)) return null;
+  const verify = new URL("/auth/v1/verify", SUPABASE_URL);
+  const target = new URL("/login", APP_URL);
+  verify.searchParams.set("type", "recovery");
+  verify.searchParams.set("token", tokenHash);
+  verify.searchParams.set("redirect_to", target.href);
+  const result = await fetch(verify, {
+    redirect: "manual", cache: "no-store", signal: AbortSignal.timeout(10000),
+  });
+  const location = result.headers.get("location");
+  if (!location || ![302, 303, 307].includes(result.status)) return null;
+  const callback = new URL(location);
+  if (callback.origin !== target.origin || callback.pathname !== target.pathname ||
+      callback.hash || callback.searchParams.has("error")) return null;
+  return callback.searchParams.get("code");
+}
 
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => null);
@@ -28,11 +49,13 @@ export async function POST(request: NextRequest) {
     }
 
     const verifier = request.cookies.get(cookie)?.value;
-    if (!verifier || typeof body?.code !== "string" || !body.code ||
-        typeof body.password !== "string" || body.password.length < 8) return invalid();
+    if (!verifier || typeof body?.password !== "string" || body.password.length < 8) return invalid();
+    // Existing confirmation links already carry the PKCE authorization code.
+    const code = body.tokenHash === undefined ? body.code : await recoveryCode(body.tokenHash);
+    if (typeof code !== "string" || !code) return invalid();
     storage.set(verifierKey, verifier);
     const { auth } = createAuthClient(storage);
-    const { data, error } = await auth.exchangeCodeForSession(body.code);
+    const { data, error } = await auth.exchangeCodeForSession(code);
     if (error || !data.session || !("redirectType" in data) || data.redirectType !== "recovery") {
       return invalid();
     }

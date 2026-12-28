@@ -50,9 +50,20 @@ const recovery = (payload: object, cookie = "") => recover(new NextRequest(recov
   method: "POST", headers: { cookie }, body: JSON.stringify(payload),
 }));
 const calls: string[] = [];
+const testHash = "pkce_" + "a".repeat(56);
+let callback = "";
 globalThis.fetch = async (input, init) => {
   const path = new URL(String(input)).pathname;
-  calls.push(init?.method + " " + path);
+  calls.push((init?.method ?? "GET") + " " + path);
+  if (path.endsWith("/verify")) {
+    const url = new URL(String(input));
+    assert.equal(url.origin, process.env.SUPABASE_URL);
+    assert.equal(url.searchParams.get("token"),testHash);
+    assert.equal(url.searchParams.get("type"),"recovery");
+    assert.equal(init?.redirect,"manual");
+    assert.equal(init?.cache,"no-store");
+    return Response.redirect(callback || url.searchParams.get("redirect_to") + "?code=local",303);
+  }
   if (path.endsWith("/recover")) return Response.json({});
   if (path.endsWith("/token")) return Response.json({
     access_token: "mock", refresh_token: "mock", expires_in: 3600,
@@ -68,7 +79,20 @@ const cookie = start.headers.get("set-cookie")?.split(";")[0];
 assert.ok(cookie);
 assert.equal((await recovery(reset, cookie)).status, 200);
 assert.ok(calls.includes("PUT /auth/v1/user"));
-console.log("OK recupero password con sessione temporanea");
+const byHash = {tokenHash:testHash,password:"example-only"};
+const beforeHash = calls.length;
+assert.equal((await recovery(byHash)).status,400);
+assert.equal((await recovery({...byHash,tokenHash:"bad&code=x"},cookie)).status,400);
+assert.equal((await recovery({...byHash,password:"short"},cookie)).status,400);
+assert.equal(calls.length,beforeHash);
+for (callback of ["https://example.invalid/login?code=bad",new URL("/login?error=access_denied&error_code=otp_expired", (await import("../src/lib/site")).APP_URL).href]) {
+  assert.equal((await recovery(byHash,cookie)).status,400);
+}
+assert.equal(calls.length,beforeHash+2);
+callback = "";
+assert.equal((await recovery(byHash,cookie)).status,200);
+assert.deepEqual(calls.slice(-3),["GET /auth/v1/verify","POST /auth/v1/token","PUT /auth/v1/user"]);
+console.log("OK recupero con PKCE e verifica solo dopo invio password");
 
 const store = new Map<string, string>([["user", JSON.stringify({ id: "owner" })], ["token", "test"]]);
 Object.defineProperty(globalThis, "window", { value: {} });
