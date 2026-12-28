@@ -3,7 +3,7 @@
 import { apiFetch, getAuthToken } from "../lib/api";
 import { CHECKOUT_PLANS } from "../lib/plans";
 import { useLanguage } from "../lib/LanguageContext";
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Check, Zap, Star, ShieldCheck, ArrowRight, Building2 } from "lucide-react";
 
@@ -15,6 +15,7 @@ const PricingCard = ({
   description, 
   features, 
   unavailable = false,
+  busy = false,
   buttonText,    
   isPopular, 
   icon: Icon,
@@ -72,14 +73,14 @@ const PricingCard = ({
 
       <button
         onClick={onCheckout}
-        disabled={loading || unavailable}
+        disabled={busy || unavailable}
         className={`w-full group relative flex items-center justify-center gap-2 py-3.5 rounded-xl font-black uppercase tracking-[0.15em] text-xs transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${
         isPopular 
           ? "bg-(--accent) text-white hover:bg-(--accent-hover)" 
           : "bg-white dark:bg-gray-900 text-gray-900 dark:text-white border border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800"
       }`}
       >
-        {unavailable ? (language === "en" ? "After beta" : "Dopo la beta") : loading ? t("land.prRedirecting") : buttonText}
+        {unavailable ? (language === "en" ? "Currently unavailable" : "Al momento non disponibile") : loading ? t("land.prRedirecting") : buttonText}
         <ArrowRight size={14} className="group-hover:translate-x-1 transition-transform" />
       </button>
     </div>
@@ -93,7 +94,18 @@ function Pricing() {
   const [isAnnual, setIsAnnual] = useState(false);
   const [loadingPlan, setLoadingPlan] = useState(null);
 
+  const [enabled, setEnabled] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    apiFetch("/billing/checkout", { cache: "no-store", signal: controller.signal })
+      .then(async response => response.ok && (await response.json()).enabled === true)
+      .then(ready => { if (!controller.signal.aborted) setEnabled(ready); })
+      .catch(() => { if (!controller.signal.aborted) setEnabled(false); });
+    return () => controller.abort();
+  }, []);
+
   const handleCheckout = async (plan) => {
+    if (loadingPlan) return;
     if (plan.checkoutType === "free") {
       router.push("/register");
       return;
@@ -121,14 +133,12 @@ function Pricing() {
         throw new Error(data.message || t("land.prErrCheckout"));
       }
 
-      if (!data.url) {
+      if (typeof data.url !== "string" || !data.url.startsWith("https://checkout.stripe.com/")) {
         throw new Error(t("land.prErrNoUrl"));
       }
       window.location.href = data.url;
-      return;
     } catch (error: any) {
       alert(error.message || t("land.prErrGeneric"));
-    } finally {
       setLoadingPlan(null);
     }
   };
@@ -279,7 +289,8 @@ function Pricing() {
           <div key={plan.title}>
             <PricingCard
               {...plan}
-              unavailable={plan.checkoutType === "stripe" && process.env.NEXT_PUBLIC_ENABLE_CHECKOUT !== "true"}
+              unavailable={plan.checkoutType === "stripe" && !enabled}
+              busy={!!loadingPlan}
               loading={loadingPlan === plan.checkoutPlanId}
               onCheckout={() => handleCheckout(plan)}
             />

@@ -250,18 +250,17 @@ async function getProfileByEmail(email: string) {
   return data || null;
 }
 
-async function updateProfileSubscription(userId: string, patch: any) {
-  const supabase = getSupabase();
-  const profile = await getProfile(userId);
-  const current = profile?.subscription || {};
-  const { data, error } = await supabase
+async function updateProfileSubscription(userId: string, current: Record<string, unknown>, patch: Record<string, unknown>) {
+  // A concurrent webhook may have changed the plan. Let Stripe retry with fresh data.
+  const { data, error } = await getSupabase()
     .from("profiles")
     .update({ subscription: { ...current, ...patch } })
     .eq("id", userId)
-    .select("*")
+    .eq("subscription", JSON.stringify(current))
+    .select("id")
     .maybeSingle();
   if (error) throw error;
-  return mapProfile(data);
+  if (!data) throw new Error("Subscription changed concurrently");
 }
 
 /** Aggiorna il nome visualizzato nel profilo (max 80 caratteri). */

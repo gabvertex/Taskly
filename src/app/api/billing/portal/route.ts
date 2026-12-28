@@ -1,42 +1,25 @@
 import { NextRequest, NextResponse } from "next/server";
-import Stripe from "stripe";
+import { ownedSubscription, stripeClient } from "@/lib/server/billing";
 import { getProfile } from "@/lib/server/db";
 import { getAuthUser } from "@/lib/server/auth";
 import { unauthorized } from "@/lib/server/http";
 import { APP_URL } from "@/lib/site";
-
-const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY;
 
 export async function POST(request: NextRequest) {
   const user = getAuthUser(request);
   if (!user) return unauthorized();
 
   try {
-    if (!STRIPE_SECRET_KEY) {
-      return NextResponse.json(
-        { message: "Stripe non configurato: manca STRIPE_SECRET_KEY." },
-        { status: 500 },
-      );
-    }
-
+    const key = process.env.STRIPE_SECRET_KEY;
+    if (!key) return NextResponse.json({ message: "Portale non disponibile." }, { status: 503 });
     const profile = await getProfile(user.id);
-    const customerId = (
-      profile?.subscription as {
-        stripeCustomerId?: string;
-      }
-    )?.stripeCustomerId;
-    if (!customerId) {
-      return NextResponse.json(
-        {
-          message: "Nessun cliente Stripe associato a questo account.",
-        },
-        { status: 400 },
-      );
+    const stripe = stripeClient(key);
+    const linked = await ownedSubscription(stripe, user.id, profile?.subscription ?? {});
+    if (!linked || typeof linked.customer !== "string") {
+      return NextResponse.json({ message: "Nessun cliente Stripe associato a questo account." }, { status: 400 });
     }
-
-    const stripe = new Stripe(STRIPE_SECRET_KEY);
     const session = await stripe.billingPortal.sessions.create({
-      customer: customerId,
+      customer: linked.customer,
       return_url: `${APP_URL}/settings?billing=returned`,
     });
 

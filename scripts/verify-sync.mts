@@ -217,7 +217,106 @@ assert.ok(observed);
 process.env.NEXT_PUBLIC_ENABLE_CHECKOUT = "false";
 const checkout = await import("../src/app/api/billing/checkout/route");
 assert.equal((await checkout.POST(request("billing/checkout", "POST", {planId:"pro_yearly"}))).status,503);
-console.log("OK scrittura condizionale e blocco checkout della beta");
+console.log("OK scrittura condizionale e interruttore checkout");
+
+const { default: Stripe } = await import("stripe");
+const { PRODUCTION_URL } = await import("../src/lib/site");
+const { BILLING_EVENTS } = await import("../src/lib/server/billing");
+const { POST: webhook } = await import("../src/app/api/billing/webhook/route");
+const originRequest = new NextRequest(PRODUCTION_URL + "/api/billing/checkout");
+const available = async (req = originRequest) => (await (await checkout.GET(req)).json()).enabled;
+const startPlan = (planId: string) => checkout.POST(request("billing/checkout", "POST", { planId }));
+const metadata = { app: "taskly", userId: "owner", planId: "pro_monthly" };
+const item = { quantity: 1, current_period_end: 2000000000, price: {
+  currency: "eur", unit_amount: 599, recurring: { interval: "month", interval_count: 1 },
+} };
+const sub = { id: "sub_demo", customer: "cus_demo", metadata, status: "active", items: { data: [item] } };
+const session = { subscription: sub.id, customer: sub.customer, mode: "subscription", metadata, payment_status: "paid" };
+let events: string[] = [];
+let subscribed: { status?: string; stripeSubscriptionId?: string } = {};
+let params = new URLSearchParams();
+let idempotency = "";
+globalThis.fetch = async (input, init) => {
+  const url = new URL(String(input));
+  if (url.pathname === "/v1/webhook_endpoints") return Response.json({ data: [{
+    status: "enabled", livemode: true, url: PRODUCTION_URL + "/api/billing/webhook", enabled_events: events,
+  }] });
+  if (url.pathname === "/v1/checkout/sessions") {
+    params = new URLSearchParams(String(init?.body));
+    idempotency = new Headers(init?.headers).get("idempotency-key") ?? "";
+    return Response.json({ url: "https://checkout.stripe.com/demo" });
+  }
+  if (url.pathname === "/v1/billing_portal/sessions") {
+    assert.equal(new URLSearchParams(String(init?.body)).get("customer"), sub.customer);
+    return Response.json({ url: "https://billing.stripe.com/demo" });
+  }
+  if (url.pathname === "/v1/subscriptions/sub_demo") return Response.json(sub);
+  assert.equal(url.pathname, "/rest/v1/profiles");
+  if (init?.method === "PATCH") {
+    assert.equal(url.searchParams.get("subscription"), "eq." + JSON.stringify(subscribed));
+    subscribed = JSON.parse(String(init.body)).subscription;
+    return Response.json([{ id: "owner" }]);
+  }
+  const filter = url.searchParams.get("subscription->>stripeSubscriptionId");
+  if (filter && filter !== "eq." + subscribed.stripeSubscriptionId) return Response.json([]);
+  return Response.json([{ id: "owner", email: "owner@example.invalid", subscription: subscribed }]);
+};
+process.env.STRIPE_SECRET_KEY = "sk_live_mock";
+process.env.STRIPE_WEBHOOK_SECRET = "whsec_mock";
+process.env.VERCEL_ENV = "preview";
+delete process.env.NEXT_PUBLIC_ENABLE_CHECKOUT;
+assert.equal(await available(), false);
+process.env.VERCEL_ENV = "production";
+assert.equal(await available(), false);
+events = [...BILLING_EVENTS];
+assert.equal(await available(), true);
+assert.equal(await available(new NextRequest("https://example.invalid/api/billing/checkout")), false);
+assert.equal((await checkout.POST(originRequest)).status, 401);
+process.env.VERCEL_ENV = "development";
+process.env.STRIPE_SECRET_KEY = "sk_test_mock";
+process.env.NEXT_PUBLIC_ENABLE_CHECKOUT = "true";
+assert.equal((await startPlan("__proto__")).status, 400);
+for (const [planId, amount, interval] of [
+  ["pro_monthly", "599", "month"], ["pro_yearly", "5748", "year"],
+  ["team_monthly", "1499", "month"], ["team_yearly", "14388", "year"],
+]) {
+  assert.equal((await startPlan(planId)).status, 200);
+  assert.equal(params.get("line_items[0][price_data][unit_amount]"), amount);
+  assert.equal(params.get("line_items[0][price_data][recurring][interval]"), interval);
+  assert.equal(params.get("line_items[0][price_data][currency]"), "eur");
+  assert.equal(params.get("metadata[app]"), "taskly");
+  assert.equal(params.get("subscription_data[metadata][planId]"), planId);
+  assert.ok(idempotency.startsWith("taskly-checkout-owner-" + planId + "-"));
+}
+const stripe = new Stripe(process.env.STRIPE_SECRET_KEY);
+const deliver = async (type: string, object: object, secret = "whsec_mock") => {
+  const event = { type, data: { object }, livemode: false };
+  const signature = stripe.webhooks.generateTestHeaderString({ payload: JSON.stringify(event), secret });
+  return (await webhook(request("billing/webhook", "POST", event, { "stripe-signature": signature }))).status;
+};
+const complete = "checkout.session.completed";
+assert.equal(await deliver(complete, session, "wrong"), 400);
+assert.equal(await deliver(complete, { ...session, payment_status: "unpaid" }), 200);
+assert.equal(await deliver(complete, { ...session, metadata: { ...metadata, app: "other" } }), 200);
+assert.deepEqual(subscribed, {});
+assert.equal(await deliver("checkout.session.async_payment_succeeded", session), 200);
+assert.equal(getPlan(subscribed).id, "pro");
+assert.equal(await deliver(complete, session), 200);
+assert.equal((await startPlan("team_yearly")).status, 409);
+const portal = await import("../src/app/api/billing/portal/route");
+const openPortal = () => portal.POST(request("billing/portal", "POST", {}));
+assert.equal((await openPortal()).status, 200);
+sub.metadata = { ...metadata, userId: "other" };
+assert.equal((await openPortal()).status, 400);
+sub.metadata = metadata;
+sub.status = "past_due";
+assert.equal(await deliver("customer.subscription.updated", sub), 200);
+assert.equal(subscribed.status, "past_due");
+sub.status = "canceled";
+assert.equal(await deliver("customer.subscription.deleted", sub), 200);
+assert.equal(await deliver(complete, session), 200);
+assert.equal(getPlan(subscribed).id, "starter");
+console.log("OK quattro tariffe Stripe, isolamento, firme, eventi differiti, duplicati e disdetta");
 
 process.env.FORMSUBMIT_TOKEN = "test-endpoint-0001";
 const { POST: support } = await import("../src/app/api/support/route");

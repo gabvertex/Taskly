@@ -1,6 +1,6 @@
 export const SITE_NAME = "Taskly";
 
-const PRODUCTION_URL = "https://taskly-productivity.vercel.app";
+export const PRODUCTION_URL = "https://taskly-productivity.vercel.app";
 
 /**
  * Risolve l'URL canonico dell'app.

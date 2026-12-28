@@ -1,19 +1,24 @@
 import { NextRequest, NextResponse } from "next/server";
-import Stripe from "stripe";
+import { checkoutOrigin, ownedSubscription, stripeClient } from "@/lib/server/billing";
 import { getAuthUser } from "@/lib/server/auth";
 import { CHECKOUT_PLANS } from "@/lib/plans";
 import { getProfile } from "@/lib/server/db";
 import { parseBody, unauthorized } from "@/lib/server/http";
-import { APP_URL } from "@/lib/site";
 
-const STRIPE_SECRET_KEY = process.env.STRIPE_SECRET_KEY;
+export async function GET(request: NextRequest) {
+  return NextResponse.json({ enabled: !!(await checkoutOrigin(request)) }, {
+    headers: { "Cache-Control": "no-store" },
+  });
+}
 
 export async function POST(request: NextRequest) {
   const user = getAuthUser(request);
   if (!user) return unauthorized();
 
-  if (process.env.NEXT_PUBLIC_ENABLE_CHECKOUT !== "true") {
-    return NextResponse.json({ message: "Durante la beta è disponibile il piano gratuito." }, { status: 503 });
+  const origin = await checkoutOrigin(request);
+  const key = process.env.STRIPE_SECRET_KEY;
+  if (!origin || !key) {
+    return NextResponse.json({ message: "Checkout non disponibile." }, { status: 503 });
   }
   try {
     const body = await parseBody(request);
@@ -22,13 +27,6 @@ export async function POST(request: NextRequest) {
     }
 
     const { planId } = body;
-
-    if (!STRIPE_SECRET_KEY || !process.env.STRIPE_WEBHOOK_SECRET) {
-      return NextResponse.json(
-        { message: "Checkout non disponibile." },
-        { status: 500 },
-      );
-    }
 
     if (typeof planId !== "string" || !Object.hasOwn(CHECKOUT_PLANS, planId)) {
       return NextResponse.json(
@@ -44,12 +42,19 @@ export async function POST(request: NextRequest) {
     if (subscription?.stripeSubscriptionId && !["canceled", "incomplete_expired"].includes(subscription.status)) {
       return NextResponse.json({ message: "Gestisci il tuo abbonamento dalle impostazioni." }, { status: 409 });
     }
-    const stripe = new Stripe(STRIPE_SECRET_KEY);
+    const stripe = stripeClient(key);
+    if (subscription?.stripeCustomerId) {
+      const linked = await ownedSubscription(stripe, user.id, subscription);
+      if (!linked || !["canceled", "incomplete_expired"].includes(linked.status)) {
+        return NextResponse.json({ message: "Verifica il tuo abbonamento nelle impostazioni." }, { status: 409 });
+      }
+    }
+    const metadata = { app: "taskly", userId: user.id, planId };
 
     const session = await stripe.checkout.sessions.create({
       mode: "subscription",
-      subscription_data: { metadata: { userId: user.id, planId } },
-      payment_method_types: ["card"],
+      integration_identifier: "taskly-web-mqvtwzka",
+      subscription_data: { metadata },
       line_items: [
         {
           quantity: 1,
@@ -61,19 +66,17 @@ export async function POST(request: NextRequest) {
           },
         },
       ],
-      success_url: `${APP_URL}/dashboard?checkout=success`,
-      cancel_url: `${APP_URL}/?checkout=cancel#pricing`,
+      success_url: `${origin}/dashboard?checkout=success`,
+      cancel_url: `${origin}/?checkout=cancel#pricing`,
       ...(subscription?.stripeCustomerId
         ? { customer: subscription.stripeCustomerId }
         : { customer_email: profile.email || user.email }),
       allow_promotion_codes: true,
       billing_address_collection: "auto",
-      metadata: {
-        planId,
-        userId: user.id,
-      },
-    }, { idempotencyKey: `checkout-${user.id}-${planId}-${Math.floor(Date.now() / 60000)}` });
+      metadata,
+    }, { idempotencyKey: `taskly-checkout-${user.id}-${planId}-${Math.floor(Date.now() / 60000)}` });
 
+    if (!session.url?.startsWith("https://checkout.stripe.com/")) throw new Error("Missing Stripe URL");
     return NextResponse.json({ url: session.url });
   } catch (error) {
     console.error("Checkout error:", (error as Error).name);
