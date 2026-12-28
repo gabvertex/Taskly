@@ -9,7 +9,7 @@ export const XKIRO_BASE_URL =
   process.env.XKIRO_BASE_URL || "https://api.xkiro.com/v1";
 
 export const XKIRO_CHAT_MODEL =
-  process.env.XKIRO_CHAT_MODEL || "mistralai/mistral-medium-3.5";
+  process.env.XKIRO_CHAT_MODEL || "qwen/qwen3.7-flash:free";
 
 function getApiKey(): string {
   const key = (process.env.XKIRO_API_KEY || "").trim();

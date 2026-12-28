@@ -54,7 +54,7 @@ Copy `.env.example` into `.env` and fill in:
 | `SUPABASE_JWT_SECRET` | Dashboard → Project Settings → API → JWT Secret (used to verify tokens) |
 | `NEXT_PUBLIC_GOOGLE_CLIENT_ID` | Google Cloud Console → OAuth client (same as Supabase Google provider) |
 | `STRIPE_SECRET_KEY` / `STRIPE_WEBHOOK_SECRET` | Stripe Dashboard |
-| `XKIRO_API_KEY` / `XKIRO_BASE_URL` / `XKIRO_CHAT_MODEL` | xKiro (unico provider AI — defaults `https://api.xkiro.com/v1`, `mistralai/mistral-medium-3.5`) |
+| `XKIRO_API_KEY` / `XKIRO_BASE_URL` / `XKIRO_CHAT_MODEL` | xKiro (unico provider AI — defaults `https://api.xkiro.com/v1`, `qwen/qwen3.7-flash:free`) |
 | `ENABLE_VECTOR` | `false` — ricerca semantica disabilitata (fallback full-text Postgres) |
 | `SUPPORT_EMAIL` / `FORMSUBMIT_TOKEN` | FormSubmit. By default `/api/support` forwards to Taskly’s public support address. Confirm the activation email for the production domain. Optional server-only `FORMSUBMIT_TOKEN` takes precedence over `SUPPORT_EMAIL`. Test delivery after changing either value. |
 | `UPSTASH_REDIS_REST_URL` / `UPSTASH_REDIS_REST_TOKEN` | Optional — accurate global rate limiting on serverless (falls back to in-memory) |

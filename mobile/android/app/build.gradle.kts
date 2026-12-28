@@ -1,10 +1,12 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
 }
 
-val signing = java.util.Properties()
+val signing = Properties()
 val keyFile = rootProject.file("key.properties")
 if (keyFile.exists()) keyFile.inputStream().use { signing.load(it) }
 

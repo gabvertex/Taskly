@@ -24,7 +24,7 @@ La modalità si sceglie con `"remoteApi"` in `desktop/appconfig.json`
 
 ## Verifica post-push (deployment online)
 
-Il 27 dicembre 2026 l’endpoint iniziale ha risposto 200, ma Google ha bloccato l’accesso con `redirect_uri_mismatch`. Nella console Google Cloud aprire il client OAuth associato al `GOOGLE_CLIENT_ID` di produzione e aggiungere fra gli URI di reindirizzamento autorizzati `http://127.0.0.1:5000/api/auth/google/callback`. Ripetere la prova fino al rientro nell’app. [Guida Google](https://developers.google.com/identity/protocols/oauth2/web-server).
+Il 28 dicembre 2026 è stato aggiunto al client Google OAuth di Taskly il redirect `http://127.0.0.1:5000/api/auth/google/callback`. Verificato il passaggio dalla produzione alla schermata Google senza errori di redirect. Per collaudare la sessione completare l’accesso e verificare il rientro nell’app. [Guida Google](https://developers.google.com/identity/protocols/oauth2/web-server).
 
 Dopo ogni pubblicazione eseguire i controlli seguenti.
 

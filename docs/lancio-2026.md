@@ -1,6 +1,6 @@
 # Taskly · Piano per il 31 dicembre 2026
 
-Aggiornato il 27 dicembre. Questo piano integra [l’audit di dicembre](audit/index.html). Le soglie proposte servono a decidere se ampliare la beta. Non rappresentano risultati osservati.
+Aggiornato il 28 dicembre. Questo piano integra [l’audit di dicembre](audit/index.html). Le soglie proposte servono a decidere se ampliare la beta. Non rappresentano risultati osservati.
 
 ## Prodotto da lanciare
 
@@ -29,6 +29,14 @@ La prima esperienza dovrebbe consentire di scegliere una pagina modificabile, ag
 | 30 dicembre | Correggere il principale ostacolo, ripetere le prove con chi si è bloccato e registrare la demo. | Nessuna perdita di dati. Almeno 5 partecipanti tornano e modificano la pagina dopo 24 ore. |
 | 31 dicembre | Se i controlli passano, aprire la beta web con inviti progressivi e presidiare il supporto. | Se ci sono errori bloccanti, continuare solo con il gruppo pilota. Se i pagamenti non sono verificati, escludere il checkout dalla beta prima dell’apertura. |
 
+## Configurazione del 28 dicembre
+
+1. **Vercel**. Aprire [il progetto di produzione](https://vercel.com/vertex-782b/taskly) e verificare che serva `taskly-productivity.vercel.app`. Esiste un omonimo su un altro team. Se appare “Not Found”, cambiare account o richiedere l’accesso al team. In Environment Variables selezionare Production, aggiornare `XKIRO_API_KEY` dal file locale privato e impostare `XKIRO_CHAT_MODEL` a `qwen/qwen3.7-flash:free`. Confermare che `XKIRO_BASE_URL` corrisponda a `https://api.xkiro.com/v1`. Ridistribuire e riprovare chat, pianificazione ed estrazione. Tutti e tre hanno risposto 200 in locale con il provider reale e un profilo simulato. Evitare di condividere il file o il valore della chiave. [Gestione delle variabili](https://vercel.com/docs/environment-variables/managing-environment-variables).
+2. **Supabase**. Entrare nel progetto che corrisponde a `SUPABASE_URL`. Da SQL Editor eseguire [la verifica di sola lettura](../supabase/verify-launch.sql). Esaminare tabelle mancanti, RLS disattivata ed eventuali permessi di modifica sugli abbonamenti. La presenza di policy da sola non ne dimostra la correttezza. In Authentication verificare Site URL, redirect a `https://taskly-productivity.vercel.app/login` e [SMTP](https://supabase.com/docs/guides/auth/auth-smtp). Provare il recupero con un indirizzo esterno al team nello stesso browser. Verificare [i backup](https://supabase.com/docs/guides/platform/backups) e provare il ripristino in un ambiente separato.
+3. **Google**. Aggiunto il redirect locale di Windows al client OAuth di produzione. La richiesta raggiunge la pagina di accesso Google. Accedere su web e Windows e verificare che entrambi mostrino lo stesso profilo e la stessa pagina.
+4. **Assistenza**. Il 28 dicembre il provider ha rifiutato la richiesta dal server. Convalidare l’inoltro e la risposta via email prima dell’apertura. Lasciare disponibile la bozza alternativa nel frattempo.
+5. **Android**. Creato il bundle di rilascio `mobile/build/app/outputs/bundle/release/app-release.aab` (50,2 MiB). La firma corrisponde al certificato locale e il pacchetto contiene tre architetture. Nuova chiave di caricamento locale conservata fuori dalla repository nella cartella privata `%USERPROFILE%\\.android\\Taskly`. Conservare una copia cifrata del keystore e delle credenziali di `mobile/android/key.properties`. Per un’app esistente controllare che il certificato sia quello registrato su Play Console prima di caricare il bundle. Usare il test interno prima del rilascio pubblico.
+
 ## Esito delle prove del 27 dicembre
 
 - Due account temporanei eliminati da Supabase Auth. Verificate zero righe associate in profili, pagine, attività, workspace, membri, riunioni, obiettivi e idee.
@@ -44,7 +52,7 @@ La prima esperienza dovrebbe consentire di scegliere una pagina modificabile, ag
 - [ ] **Dati precedenti**. Conservare una copia locale prima di cancellare lo storage. Le vecchie chiavi condivise non identificano il proprietario. Restano nel profilo ospite senza importazione automatica. Prima della distribuzione ampia prevedere un’importazione esplicita con anteprima. Provare due schede aperte contemporaneamente sulla stessa pagina e recuperare come copia la seconda modifica.
 - [ ] **Team**. Con due account di test verificare aggiunta di un utente già registrato, rifiuto oltre il limite del piano del proprietario, cambio ruolo e sola lettura. Il link privato di una nota non assegna permessi.
 - [ ] **Supporto**. Ricevuta in Gmail la prima prova di [FormSubmit](https://formsubmit.co/help) per `taskly-productivity.vercel.app/support`. Successive richieste hanno restituito 502 sul sito e 500 direttamente dal provider. Inviare da [Supporto](https://taskly-productivity.vercel.app/support) un messaggio riconoscibile dopo il ripristino del servizio. In caso di errore il modulo permette di aprire una bozza nel client di posta. Controllare la ricezione e la possibilità di rispondere. Il sito usa già l’indirizzo pubblico di Taskly. Per cambiarlo, impostare `SUPPORT_EMAIL` sul server oppure usare il codice alternativo `FORMSUBMIT_TOKEN`, che ha precedenza. Ripetere la verifica dopo eventuali cambi di dominio. Confermare la rotazione del vecchio token Vercel segnalato nella memoria del progetto.
-- [ ] **AI**. Sostituire `XKIRO_API_KEY` in locale e in Vercel, controllare accesso al modello configurato, ridistribuire e ripetere una prova di chat e una di estrazione da Riunioni. Fino alla verifica usare le opzioni locali.
+- [ ] **AI**. Completare la configurazione di produzione descritta sopra e ripetere una prova di chat e una di estrazione da Riunioni. Fino alla verifica usare le opzioni locali.
 - [ ] **Pagamenti**. In modalità test verificare accesso obbligatorio, doppio clic, annullamento, pagamento, webhook, portale e disdetta. I nuovi totali annuali derivano da 12 × 4,79 € per Pro e 12 × 11,99 € per Business. Confermare che questi importi siano voluti. Controllare separatamente eventuali abbonamenti storici con identificatore annuale e frequenza mensile. Non sono stati migrati.
 - [ ] **Dati personali**. Rivedere quali contenuti vengono inviati ai servizi AI, controllare le policy sul database effettivo e fare una prova di ripristino da backup in un ambiente separato. Non inserire dati personali nei test o nel video.
 
@@ -64,7 +72,7 @@ Testo proposto per una community che ammette l’autopromozione
 - **Ritorno**. [La query del funnel](../supabase/funnel.sql) stima il ritorno dall’ultimo salvataggio e l’attivazione dal numero di pagine. Può non contare chi lavora sempre nella stessa pagina e può contare modifiche automatiche. Valutare il ritorno dopo sette giorni solo per chi ha avuto sette giorni di tempo. Per la coorte del 31 dicembre aspettare almeno il 7 gennaio.
 - **Prima priorità**. Verificare la parità tra browser e Flutter su dispositivi fisici. Misurare i conflitti e lavorare sulla fusione delle singole modifiche. Rendere atomiche anche le sostituzioni di idee e obiettivi nel database.
 - **Seconda priorità**. Ridurre i passaggi tra appunto, attività con scadenza e piano di oggi. Per ogni modifica confrontare il tempo di completamento e il ritorno con la settimana precedente. Evitare di aggiungere altre viste finché questo percorso crea attrito.
-- **Terza priorità**. Validare il piano Pro con chi torna ogni settimana. Preparare Windows dopo il test completo di installer, login Google e badge. Per Android configurare il keystore di distribuzione, provare su dispositivo fisico e verificare la parità dati. Verificare iOS su macOS prima di promettere una data.
+- **Terza priorità**. Validare il piano Pro con chi torna ogni settimana. Preparare Windows dopo il test completo di installer, login Google e badge. Per Android provare su dispositivo fisico e verificare la parità dati. Verificare iOS su macOS prima di promettere una data.
 
 ## Verifiche ripetibili
 
