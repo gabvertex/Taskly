@@ -136,6 +136,7 @@ export const authIt: Record<string, string> = {
   "auth.supportError": "Non abbiamo ricevuto conferma dell’invio. Il testo è ancora qui. Puoi riprovare più tardi o usare la tua app di posta.",
   "auth.supportCopyFirst": "Il messaggio è lungo. Copialo e incollalo nella nuova email.",
   "auth.supportOpenEmail": "Scrivi a",
+  "auth.supportWaiting": "Stiamo aspettando la conferma di FormSubmit. Può volerci più di un minuto. Tieni aperta questa pagina.",
   "auth.supportSending": "Invio in corso...",
   "auth.supportSend": "Invia messaggio",
 
@@ -351,6 +352,7 @@ export const authEn: Record<string, string> = {
   "auth.supportError": "We couldn’t confirm submission. Your message is still here. Try again later or use your email app.",
   "auth.supportCopyFirst": "Your message is long. Copy it and paste it into the new email.",
   "auth.supportOpenEmail": "Email",
+  "auth.supportWaiting": "Waiting for FormSubmit to confirm. This can take over a minute. Please keep this page open.",
   "auth.supportSending": "Sending...",
   "auth.supportSend": "Send message",
 

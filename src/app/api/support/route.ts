@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { APP_URL } from "@/lib/site";
 
+// FormSubmit can acknowledge an accepted email after a minute.
+export const maxDuration = 120;
+
 // La destinazione viene scelta dal server, mai dal modulo pubblico.
 const inbox = process.env.SUPPORT_EMAIL?.trim() || "gabriele.forestieri0912@gmail.com";
 const endpoint = process.env.FORMSUBMIT_TOKEN?.trim() || inbox;
@@ -32,7 +35,7 @@ export async function POST(request: Request) {
     const response = await fetch("https://formsubmit.co/ajax/" + endpoint, {
       method: "POST",
       redirect: "error",
-      signal: AbortSignal.timeout(35000),
+      signal: AbortSignal.timeout(105_000),
       headers: {
         "Content-Type": "application/json",
         Accept: "application/json",

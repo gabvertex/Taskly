@@ -378,7 +378,13 @@ assert.deepEqual(await (await support(formRequest(form))).json(), {error:"provid
 reply = () => new Response("sensitive provider details", {status:500});
 assert.deepEqual(await (await support(formRequest(form))).json(), {error:"provider_unavailable"});
 reply = () => { throw new DOMException("timeout", "TimeoutError"); };
-assert.equal((await support(formRequest(form))).status,504);
+const beforeTimeout = deliveries;
+const timedOut = await support(formRequest(form));
+assert.equal(timedOut.status, 504);
+assert.deepEqual(await timedOut.json(), {error:"provider_timeout"});
+assert.equal(deliveries, beforeTimeout + 1);
+reply = () => { throw new TypeError("fetch failed"); };
+assert.deepEqual(await (await support(formRequest(form))).json(), {error:"provider_unreachable"});
 reply = () => new Response("", {status:429});
 assert.equal((await support(formRequest(form))).status, 429);
 delete process.env.UPSTASH_REDIS_REST_URL;

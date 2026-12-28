@@ -37,6 +37,25 @@ La prima esperienza dovrebbe consentire di scegliere una pagina modificabile, ag
 4. **Assistenza**. Il recapito alternativo di FormSubmit ha funzionato in locale. Verificate consegna in Gmail e intestazione Reply-To. Anche dopo l’aggiornamento delle variabili, il server di produzione ha ricevuto un rifiuto. Il modulo può riprovare [dal browser](https://formsubmit.co/documentation) solo se il server conferma il rifiuto e la casella è quella pubblica. Nessun secondo tentativo automatico su timeout, limiti o esito ambiguo. Conservare la bozza alternativa.
 5. **Android**. Creato il bundle di rilascio `mobile/build/app/outputs/bundle/release/app-release.aab` (50,2 MiB). La firma corrisponde al certificato locale e il pacchetto contiene tre architetture. Nuova chiave di caricamento locale conservata fuori dalla repository nella cartella privata `%USERPROFILE%\\.android\\Taskly`. Conservare una copia cifrata del keystore e delle credenziali di `mobile/android/key.properties`. Per un’app esistente controllare che il certificato sia quello registrato su Play Console prima di caricare il bundle. Usare il test interno prima del rilascio pubblico.
 
+## Backup locale gratuito su Windows
+
+Il 28 dicembre ho verificato l'esecuzione di `Taskly-Backup` e la decifratura della copia. L'attività parte alle 20 ora locale con la sessione Windows del proprietario. Se il PC è spento, controllare il recupero dell'esecuzione alla riaccensione. Servono rete, PowerShell 7.3 o successivo, cartella di progetto e impostazioni server locali aggiornate. Per reinstallare l'attività dopo uno spostamento, rimuovere prima quella vecchia dall'Utilità di pianificazione e avviare [install-backup.ps1](../scripts/install-backup.ps1) con PowerShell 7.
+
+[Lo script](../scripts/backup-taskly.ps1) legge 17 tabelle intere e gli ultimi 30 giorni di `analytics_events` per contenere il traffico. Confronta chiavi e conteggi, comprime i dati e conserva le ultime 14 copie cifrate con DPAPI in `%LOCALAPPDATA%\Taskly\Backups`. L'esportazione via API usa letture successive. Le tabelle possono cambiare tra le letture. Lo schema incluso viene dal repository. Sono esclusi utenti e credenziali di Auth, file Storage, impostazioni della piattaforma e ripristino a un istante preciso. Monitorare il traffico del piano gratuito e aggiornare lo script quando cambiano le tabelle.
+
+### Verifica e recupero
+
+Aprire PowerShell 7 nella cartella del progetto con lo stesso profilo Windows. Un risultato dell'attività pari a zero indica successo. Controllare anche la data dell'ultima esecuzione e del file.
+
+```powershell
+Get-ScheduledTaskInfo -TaskName Taskly-Backup
+$ultima = Get-ChildItem "$env:LOCALAPPDATA\Taskly\Backups" -Filter '*.dpapi' | Sort-Object Name -Descending | Select-Object -First 1
+$ultima | Select-Object Name,LastWriteTime
+.\scripts\backup-taskly.ps1 -Verify $ultima.FullName
+```
+
+Per estrarre i JSON, aggiungere a `-Verify $ultima.FullName` l'opzione `-ExportTo` con il percorso di una **nuova cartella su volume cifrato**, esterna al repository. I file estratti sono in chiaro. Ricostruire prima le identità necessarie in un ambiente separato, verificare i riferimenti tra tabelle e provare il recupero lì. Non importare alla cieca in produzione. Per recuperare i dati dopo la perdita del PC o del profilo serve una copia indipendente con chiavi di recupero separate.
+
 ## Pagamenti del 28 dicembre
 
 - Checkout di produzione abilitato su Vertex. Controllati i pulsanti mensili e annuali e i quattro importi di Pro e Business. Una sessione Pro mensile è stata aperta per 5,99 € e fatta scadere senza pagamento. Stripe ha confermato la consegna dell’evento di scadenza. Entrambi i profili di prova sono stati eliminati.

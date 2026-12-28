@@ -1,6 +1,6 @@
 "use client";
 import { useLanguage } from "../../lib/LanguageContext";
-import React, { useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 const contact = "gabriele.forestieri0912@gmail.com";
 
@@ -10,7 +10,7 @@ async function submitFromBrowser(name: string, email: string, message: string) {
     headers: { "Content-Type": "application/json", Accept: "application/json" },
     credentials: "omit",
     redirect: "error",
-    signal: AbortSignal.timeout(35000),
+    signal: AbortSignal.timeout(105_000),
     body: JSON.stringify({
       ...(name.trim() && { name: name.trim() }),
       ...(email.trim() && { email: email.trim() }),
@@ -32,9 +32,20 @@ export default function SupportForm() {
   const [problem, setProblem] = useState("auth.supportError");
   const [status, setStatus] = useState<"idle" | "sending" | "success" | "error">("idle");
 
+  const submitting = useRef(false);
+  const [delayed, setDelayed] = useState(false);
+
+  useEffect(() => {
+    if (status !== "sending") return;
+    const timer = window.setTimeout(() => setDelayed(true), 8000);
+    return () => window.clearTimeout(timer);
+  }, [status]);
+
   const handleSend = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
-    if (status === "sending") return;
+    if (submitting.current) return;
+    submitting.current = true;
+    setDelayed(false);
     setProblem("auth.supportError");
     setStatus("sending");
 
@@ -42,6 +53,7 @@ export default function SupportForm() {
       const res = await fetch("/api/support", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: AbortSignal.timeout(120_000),
         body: JSON.stringify({ message, email, name, website: new FormData(e.currentTarget).get("website") }),
       });
 
@@ -59,6 +71,8 @@ export default function SupportForm() {
       }
     } catch {
       setStatus("error");
+    } finally {
+      submitting.current = false;
     }
   };
 
@@ -132,6 +146,12 @@ export default function SupportForm() {
           />
         </label>
       </div>
+
+      {status === "sending" && delayed && (
+        <p role="status" className="text-sm text-gray-600 dark:text-gray-300">
+          {t("auth.supportWaiting")}
+        </p>
+      )}
 
       {status === "error" && (
         <p role="alert" className="text-sm text-red-500">
