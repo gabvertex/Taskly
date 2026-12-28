@@ -4,7 +4,7 @@ Aggiornato il 28 dicembre. Questo piano integra [l’audit di dicembre](audit/in
 
 ## Prodotto da lanciare
 
-Aprire una beta web gratuita a studenti universitari italiani che stanno organizzando la sessione invernale. Una promessa da dimostrare con una pagina reale è «Tieni insieme gli appunti di un esame, le attività e il calendario di ripasso».
+Aprire una beta web con Starter gratuito e abbonamenti facoltativi per studenti universitari italiani che stanno organizzando la sessione invernale. Una promessa da dimostrare con una pagina reale è «Tieni insieme gli appunti di un esame, le attività e il calendario di ripasso».
 
 La prima esperienza dovrebbe consentire di scegliere una pagina modificabile, aggiungere una nota e due attività, pianificarne una e ritrovare tutto alla riapertura. Il test decisivo è capire se una persona torna spontaneamente il giorno successivo per continuare il lavoro.
 
@@ -41,7 +41,13 @@ La prima esperienza dovrebbe consentire di scegliere una pagina modificabile, ag
 
 - Checkout di produzione abilitato su Vertex. Controllati i pulsanti mensili e annuali e i quattro importi di Pro e Business. Una sessione Pro mensile è stata aperta per 5,99 € e fatta scadere senza pagamento. Stripe ha confermato la consegna dell’evento di scadenza. Entrambi i profili di prova sono stati eliminati.
 - I test automatici simulano attivazione, rinnovo, pagamento in ritardo, disdetta a fine periodo, cancellazione e successivo riacquisto. Per il ciclo completo in sandbox [usare un orologio di prova](https://docs.stripe.com/billing/testing/test-clocks) in un ambiente separato da produzione, incluso il database.
-- [Lo script dei permessi](../supabase/protect-billing.sql) è stato provato due volte su PostgreSQL locale con ruoli simulati. Verificare anche sul database di produzione che i client non possano aggiornare `profiles.subscription`.
+- [Lo script dei permessi](../supabase/protect-billing.sql) è stato provato due volte su PostgreSQL locale e applicato in produzione. Gli utenti possono modificare il nome. Solo il server può aggiornare l’abbonamento.
+
+## Database e servizi del 28 dicembre
+
+- In produzione le tabelle `meetings` e `integrations` avevano privilegi di lettura anonima e RLS disattivata. Entrambe erano vuote al controllo. Attivata la protezione per proprietario e rimossi i privilegi anonimi. Aggiunti i tre campi mancanti di `meetings`, le tabelle dei commenti e delle menzioni e le due funzioni riservate al server.
+- Due profili temporanei hanno confermato il salvataggio della riunione e la separazione fra utenti. In uno spazio di prova con appartenenze predisposte sul database, il commento è stato creato, il lettore ha potuto leggerlo e ha ricevuto 403 in scrittura. Verificate una notifica per commento e una per menzione documento anche dopo due sincronizzazioni. Profili eliminati, zero righe residue nelle nove tabelle controllate.
+- Confermati il dominio e il redirect di recupero `/login`. Il piano attuale non include backup automatici e manca SMTP personalizzato. Il controllo AI ha dato 502 sul sito e 200 con la chiave locale. L’ultimo invio di assistenza ha dato 502 con rifiuto del provider.
 
 ## Esito delle prove del 27 dicembre
 
@@ -53,7 +59,8 @@ La prima esperienza dovrebbe consentire di scegliere una pagina modificabile, ag
 ## Verifiche prima di aprire
 
 - [x] **Distribuzione**. GitHub Actions e Vercel superati. Risposta 200 per `/docs/per-iniziare/download` e `/api/health`. Il secondo endpoint indica soltanto che il server risponde. Tenere disponibile il deployment precedente.
-- [ ] **Accesso**. Con account di prova verificare registrazione con conferma, login Google, rinnovo sessione e logout. Controllare che il dominio configurato per `APP_URL` o `NEXT_PUBLIC_SITE_URL` corrisponda alla produzione. Consentire il redirect a `/login` in Supabase e provare il recupero nello stesso browser. Verificare che un link scaduto non confermi il cambio.
+- [x] **Database**. Applicati i permessi di fatturazione e le correzioni a riunioni, integrazioni, commenti e menzioni. Verificata la protezione delle righe su tutte le 18 tabelle previste.
+- [ ] **Accesso**. Con account di prova verificare registrazione con conferma, login Google, rinnovo sessione e logout. Controllare che il dominio configurato per `APP_URL` o `NEXT_PUBLIC_SITE_URL` corrisponda alla produzione. Il redirect a `/login` è autorizzato in Supabase. Provare il recupero nello stesso browser dopo la configurazione SMTP. Verificare che un link scaduto non confermi il cambio.
 - [ ] **Dati**. Creare una pagina con template, attività incorporata, commento e rientro. Cambiare subito scheda, ricaricare, aprire un secondo dispositivo e verificare i contenuti. Modificare con rete interrotta, riconnettere e verificare il salvataggio. Provare cestino, ripristino e cancellazione definitiva. Cambiare account nello stesso browser. Controllare anche la copia esportata.
 - [ ] **Dati precedenti**. Conservare una copia locale prima di cancellare lo storage. Le vecchie chiavi condivise non identificano il proprietario. Restano nel profilo ospite senza importazione automatica. Prima della distribuzione ampia prevedere un’importazione esplicita con anteprima. Provare due schede aperte contemporaneamente sulla stessa pagina e recuperare come copia la seconda modifica.
 - [ ] **Team**. Con due account di test verificare aggiunta di un utente già registrato, rifiuto oltre il limite del piano del proprietario, cambio ruolo e sola lettura. Il link privato di una nota non assegna permessi.

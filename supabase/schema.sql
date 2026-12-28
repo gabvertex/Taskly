@@ -484,6 +484,7 @@ alter table public.analytics        enable row level security;
 alter table public.analytics_events enable row level security;
 alter table public.meetings         enable row level security;
 alter table public.integrations     enable row level security;
+revoke all on public.meetings, public.integrations from public, anon;
 
 -- Own-row policies ---------------------------------------------------------
 create policy "profiles_select_own" on public.profiles
