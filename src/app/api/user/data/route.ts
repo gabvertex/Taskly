@@ -10,6 +10,7 @@ import {
 } from "@/lib/server/db";
 import { getAuthUser } from "@/lib/server/auth";
 import { getSupabase } from "@/lib/server/supabase";
+import { verifiedSubscription } from "@/lib/server/billing";
 import { getPlan } from "@/lib/plans";
 import { parseBody, unauthorized } from "@/lib/server/http";
 
@@ -23,11 +24,12 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ message: "User not found" }, { status: 404 });
     }
 
-    const [pages, tasks, goals, ideas] = await Promise.all([
+    const [pages, tasks, goals, ideas, subscription] = await Promise.all([
       listPages(user.id),
       listAllTasks(user.id),
       listGoals(user.id),
       listIdeas(user.id),
+      verifiedSubscription(user.id, profile.subscription),
     ]);
 
     return NextResponse.json({
@@ -35,8 +37,8 @@ export async function GET(request: NextRequest) {
       name: profile.name,
       email: profile.email,
       picture: profile.picture,
-      subscription: profile.subscription,
-      plan: getPlan(profile.subscription || {}),
+      subscription,
+      plan: getPlan(subscription),
       tasks,
       goals,
       ideas,

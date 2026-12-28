@@ -221,7 +221,7 @@ console.log("OK scrittura condizionale e interruttore checkout");
 
 const { default: Stripe } = await import("stripe");
 const { PRODUCTION_URL } = await import("../src/lib/site");
-const { BILLING_EVENTS } = await import("../src/lib/server/billing");
+const { BILLING_EVENTS, verifiedSubscription } = await import("../src/lib/server/billing");
 const { POST: webhook } = await import("../src/app/api/billing/webhook/route");
 const originRequest = new NextRequest(PRODUCTION_URL + "/api/billing/checkout");
 const available = async (req = originRequest) => (await (await checkout.GET(req)).json()).enabled;
@@ -295,12 +295,15 @@ const deliver = async (type: string, object: object, secret = "whsec_mock") => {
   return (await webhook(request("billing/webhook", "POST", event, { "stripe-signature": signature }))).status;
 };
 const complete = "checkout.session.completed";
+assert.equal(getPlan(await verifiedSubscription("owner", { planId: "team_monthly", status: "active" })).id, "starter");
 assert.equal(await deliver(complete, session, "wrong"), 400);
 assert.equal(await deliver(complete, { ...session, payment_status: "unpaid" }), 200);
 assert.equal(await deliver(complete, { ...session, metadata: { ...metadata, app: "other" } }), 200);
 assert.deepEqual(subscribed, {});
 assert.equal(await deliver("checkout.session.async_payment_succeeded", session), 200);
 assert.equal(getPlan(subscribed).id, "pro");
+assert.equal(getPlan(await verifiedSubscription("owner", { ...subscribed, planId: "team_yearly" })).id, "pro");
+assert.equal(getPlan(await verifiedSubscription("other", subscribed)).id, "starter");
 assert.equal(await deliver(complete, session), 200);
 assert.equal((await startPlan("team_yearly")).status, 409);
 const portal = await import("../src/app/api/billing/portal/route");

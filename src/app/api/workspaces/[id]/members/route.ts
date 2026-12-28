@@ -7,6 +7,7 @@ import {
   getProfileByEmail,
   getProfile,
 } from "@/lib/server/db";
+import { verifiedSubscription } from "@/lib/server/billing";
 import { getPlan } from "@/lib/plans";
 import { getAuthUser } from "@/lib/server/auth";
 import { parseBody, unauthorized } from "@/lib/server/http";
@@ -80,7 +81,7 @@ export async function POST(
     );
     if (!alreadyMember) {
       const owner = await getProfile(workspace.ownerId);
-      const limit = getPlan((owner as any)?.subscription || {}).maxMembers;
+      const limit = getPlan(await verifiedSubscription(workspace.ownerId, owner?.subscription)).maxMembers;
       if (limit !== null && workspace.members.length >= limit) {
         return NextResponse.json(
           { error: "plan_member_limit", limit },

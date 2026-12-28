@@ -1,4 +1,5 @@
 import Stripe from "stripe";
+import { CHECKOUT_PLANS } from "@/lib/plans";
 import type { NextRequest } from "next/server";
 import { APP_URL, PRODUCTION_URL } from "@/lib/site";
 
@@ -10,17 +11,46 @@ export const BILLING_EVENTS = [
 ] as const;
 
 export function stripeClient(key: string) {
-  return new Stripe(key, { httpClient: Stripe.createFetchHttpClient(), maxNetworkRetries: 1 });
+  return new Stripe(key, { httpClient: Stripe.createFetchHttpClient(), timeout: 6000, maxNetworkRetries: 1 });
+}
+
+export function matchesPrice(sub: Stripe.Subscription, planId: string) {
+  if (!Object.hasOwn(CHECKOUT_PLANS, planId) || sub.items.data.length !== 1) return false;
+  const plan = CHECKOUT_PLANS[planId as keyof typeof CHECKOUT_PLANS];
+  const item = sub.items.data[0];
+  return item.quantity === 1 && item.price.currency === "eur" && item.price.unit_amount === plan.cents &&
+    item.price.recurring?.interval === plan.interval && item.price.recurring.interval_count === 1;
 }
 
 export async function ownedSubscription(
   stripe: Stripe, userId: string,
-  record: { stripeSubscriptionId?: string; stripeCustomerId?: string },
+  record: { stripeSubscriptionId?: unknown; stripeCustomerId?: unknown },
 ) {
-  if (!record.stripeSubscriptionId || !record.stripeCustomerId) return null;
+  if (typeof record.stripeSubscriptionId !== "string" || !/^sub_[a-zA-Z0-9]+$/.test(record.stripeSubscriptionId) ||
+      typeof record.stripeCustomerId !== "string" || !record.stripeCustomerId) return null;
   const sub = await stripe.subscriptions.retrieve(record.stripeSubscriptionId);
   return sub.metadata.app === "taskly" && sub.metadata.userId === userId &&
     sub.customer === record.stripeCustomerId ? sub : null;
+}
+
+// Plan privileges never depend on client-writable profile fields alone.
+export async function verifiedSubscription(userId: string, record: Record<string, unknown> | null) {
+  const key = process.env.STRIPE_SECRET_KEY;
+  if (key && record?.stripeSubscriptionId && record.stripeCustomerId) {
+    try {
+      const sub = await ownedSubscription(stripeClient(key), userId, record);
+      if (sub && matchesPrice(sub, sub.metadata.planId)) {
+        return {
+          ...record, stripeSubscriptionId: sub.id, stripeCustomerId: sub.customer,
+          planId: sub.metadata.planId, status: sub.status, cancelAtPeriodEnd: sub.cancel_at_period_end,
+          currentPeriodEnd: new Date(sub.items.data[0].current_period_end * 1000).toISOString(),
+        };
+      }
+    } catch {
+      console.warn("Stripe plan verification unavailable");
+    }
+  }
+  return { status: "inactive", planId: null, aiQuota: record?.aiQuota };
 }
 
 let verifiedUntil = 0;

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import Stripe from "stripe";
 import { CHECKOUT_PLANS } from "@/lib/plans";
-import { stripeClient } from "@/lib/server/billing";
+import { matchesPrice, stripeClient } from "@/lib/server/billing";
 import { getProfile, updateProfileSubscription } from "@/lib/server/db";
 import { getSupabase } from "@/lib/server/supabase";
 
@@ -24,13 +24,8 @@ async function fulfill(stripe: Stripe, session: Stripe.Checkout.Session) {
 
   // Fetch current state even on retries. An old Checkout event cannot revive a canceled plan.
   const sub = await stripe.subscriptions.retrieve(session.subscription);
-  const plan = CHECKOUT_PLANS[planId as keyof typeof CHECKOUT_PLANS];
-  const item = sub.items.data[0];
   if (sub.customer !== session.customer || sub.metadata.app !== app ||
-      sub.metadata.userId !== userId || sub.metadata.planId !== planId ||
-      sub.items.data.length !== 1 || item.quantity !== 1 ||
-      item.price.currency !== "eur" || item.price.unit_amount !== plan.cents ||
-      item.price.recurring?.interval !== plan.interval || item.price.recurring.interval_count !== 1) {
+      sub.metadata.userId !== userId || sub.metadata.planId !== planId || !matchesPrice(sub, planId)) {
     throw new Error("Checkout mismatch");
   }
   if (!["active", "trialing", "past_due"].includes(sub.status)) return;
@@ -48,8 +43,10 @@ async function fulfill(stripe: Stripe, session: Stripe.Checkout.Session) {
 
 async function syncSubscription(stripe: Stripe, eventSub: Stripe.Subscription) {
   // Vertex also receives events for other apps. Only update already linked subscriptions.
+  if (eventSub.metadata?.app !== "taskly" || !eventSub.metadata.userId) return;
   const { data, error } = await getSupabase().from("profiles")
     .select("id,subscription")
+    .eq("id", eventSub.metadata.userId)
     .filter("subscription->>stripeSubscriptionId", "eq", eventSub.id)
     .maybeSingle();
   if (error) throw error;

@@ -491,6 +491,11 @@ create policy "profiles_select_own" on public.profiles
 create policy "profiles_update_own" on public.profiles
   for update using (auth.uid() = id);
 
+-- Taskly writes subscription and AI quota through its server only.
+revoke update on table public.profiles from public, anon, authenticated;
+revoke update (subscription) on table public.profiles from public, anon, authenticated;
+grant update (name, picture, planner_meta) on table public.profiles to authenticated;
+
 create policy "tasks_select_own" on public.tasks
   for select using (auth.uid() = user_id);
 create policy "tasks_insert_own" on public.tasks

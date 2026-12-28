@@ -1,6 +1,7 @@
 import type { NextRequest } from "next/server";
 import { getAuthUser } from "./auth";
 import { getSupabase } from "./supabase";
+import { verifiedSubscription } from "./billing";
 import { getPlan } from "@/lib/plans";
 
 /**
@@ -36,7 +37,7 @@ async function changeQuota(id: string, date: string, delta: 1 | -1): Promise<Quo
     const { data, error } = await db.from("profiles").select("subscription").eq("id", id).single();
     if (error || !data) throw new Error("quota_read");
     const current = data.subscription;
-    const plan = getPlan(current);
+    const plan = getPlan(await verifiedSubscription(id, current));
     const limit = plan.id === "starter" ? FREE_LIMIT : plan.dailyAiMessages;
     if (limit === null) return { allowed: true, remaining: null };
     const stored = current.aiQuota;
