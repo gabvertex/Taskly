@@ -20,6 +20,7 @@ export async function POST(request: NextRequest) {
   }
   if (!process.env.XKIRO_API_KEY) return NextResponse.json({ error: "unavailable" }, { status: 503 });
   const quota = await checkAiQuota(request);
+  if (quota.unavailable) return NextResponse.json({ error: "unavailable" }, { status: 503 });
   if (!quota.allowed) return NextResponse.json({ error: "quota" }, { status: 429 });
   try {
     const reply = await xkiroChat([

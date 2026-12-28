@@ -15,6 +15,7 @@ const PricingCard = ({
   description, 
   features, 
   unavailable = false,
+  checking = false,
   busy = false,
   buttonText,    
   isPopular, 
@@ -73,7 +74,8 @@ const PricingCard = ({
 
       <button
         onClick={onCheckout}
-        disabled={busy || unavailable}
+        disabled={busy || checking || unavailable}
+        aria-busy={checking || loading}
         className={`w-full group relative flex items-center justify-center gap-2 py-3.5 rounded-xl font-black uppercase tracking-[0.15em] text-xs transition-colors disabled:opacity-60 disabled:cursor-not-allowed ${
         isPopular 
           ? "bg-(--accent) text-white hover:bg-(--accent-hover)" 
@@ -94,14 +96,19 @@ function Pricing() {
   const [isAnnual, setIsAnnual] = useState(false);
   const [loadingPlan, setLoadingPlan] = useState(null);
 
-  const [enabled, setEnabled] = useState(false);
+  const [enabled, setEnabled] = useState<boolean | null>(null);
   useEffect(() => {
     const controller = new AbortController();
     apiFetch("/billing/checkout", { cache: "no-store", signal: controller.signal })
       .then(async response => response.ok && (await response.json()).enabled === true)
       .then(ready => { if (!controller.signal.aborted) setEnabled(ready); })
       .catch(() => { if (!controller.signal.aborted) setEnabled(false); });
-    return () => controller.abort();
+    const resetRedirect = () => setLoadingPlan(null);
+    window.addEventListener("pageshow", resetRedirect);
+    return () => {
+      controller.abort();
+      window.removeEventListener("pageshow", resetRedirect);
+    };
   }, []);
 
   const handleCheckout = async (plan) => {
@@ -237,6 +244,7 @@ function Pricing() {
         <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-3 mt-12">
           <button
             type="button"
+            disabled={!!loadingPlan}
             onClick={() => setIsAnnual(false)}
             aria-pressed={!isAnnual}
             className={`text-xs sm:text-sm font-bold uppercase tracking-widest transition-colors cursor-pointer ${
@@ -250,6 +258,7 @@ function Pricing() {
             role="switch"
             aria-label={t("land.prAnnual")}
             aria-checked={isAnnual}
+            disabled={!!loadingPlan}
             onClick={() => setIsAnnual(!isAnnual)}
             className={`group relative w-16 h-9 rounded-full p-1 cursor-pointer shrink-0 transition-all duration-300 focus-visible:outline-2 focus-visible:outline-(--accent) focus-visible:outline-offset-2 ${
               isAnnual
@@ -266,6 +275,7 @@ function Pricing() {
           </button>
           <button
             type="button"
+            disabled={!!loadingPlan}
             onClick={() => setIsAnnual(true)}
             aria-pressed={isAnnual}
             className="flex items-center gap-2 cursor-pointer"
@@ -289,7 +299,8 @@ function Pricing() {
           <div key={plan.title}>
             <PricingCard
               {...plan}
-              unavailable={plan.checkoutType === "stripe" && !enabled}
+              checking={plan.checkoutType === "stripe" && enabled === null}
+              unavailable={plan.checkoutType === "stripe" && enabled === false}
               busy={!!loadingPlan}
               loading={loadingPlan === plan.checkoutPlanId}
               onCheckout={() => handleCheckout(plan)}

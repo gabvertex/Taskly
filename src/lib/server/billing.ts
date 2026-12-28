@@ -43,11 +43,13 @@ export async function verifiedSubscription(userId: string, record: Record<string
         return {
           ...record, stripeSubscriptionId: sub.id, stripeCustomerId: sub.customer,
           planId: sub.metadata.planId, status: sub.status, cancelAtPeriodEnd: sub.cancel_at_period_end,
+          cancelAt: sub.cancel_at ? new Date(sub.cancel_at * 1000).toISOString() : null,
           currentPeriodEnd: new Date(sub.items.data[0].current_period_end * 1000).toISOString(),
         };
       }
     } catch {
       console.warn("Stripe plan verification unavailable");
+      return { status: "unavailable", planId: null };
     }
   }
   return { status: "inactive", planId: null, aiQuota: record?.aiQuota };

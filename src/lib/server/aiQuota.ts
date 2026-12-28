@@ -11,7 +11,7 @@ import { getPlan } from "@/lib/plans";
  *   pagamento. Conteggio persistente in profiles.subscription.aiQuota
  *   { date: "YYYY-MM-DD", count } — nessuna migrazione DB richiesta.
  * - Ospiti: nessun accesso (la route /api/ai/chat risponde 401 prima).
- * Fail-open: se il DB non risponde, la richiesta passa.
+ * Se il piano o il contatore non sono verificabili la route risponde 503.
  */
 
 const FREE_LIMIT =
@@ -23,6 +23,7 @@ export interface QuotaResult {
   allowed: boolean;
   /** Messaggi rimasti oggi (null = illimitati o sconosciuti). */
   remaining: number | null;
+  unavailable?: boolean;
   refund?: () => Promise<void>;
 }
 
@@ -37,7 +38,9 @@ async function changeQuota(id: string, date: string, delta: 1 | -1): Promise<Quo
     const { data, error } = await db.from("profiles").select("subscription").eq("id", id).single();
     if (error || !data) throw new Error("quota_read");
     const current = data.subscription;
-    const plan = getPlan(await verifiedSubscription(id, current));
+    const subscription = await verifiedSubscription(id, current);
+    if (subscription.status === "unavailable" && delta > 0) throw new Error("plan_unavailable");
+    const plan = getPlan(subscription);
     const limit = plan.id === "starter" ? FREE_LIMIT : plan.dailyAiMessages;
     if (limit === null) return { allowed: true, remaining: null };
     const stored = current.aiQuota;
@@ -70,7 +73,7 @@ export async function checkAiQuota(request: NextRequest): Promise<QuotaResult> {
     };
     return quota;
   } catch {
-    return { allowed: true, remaining: null };
+    return { allowed: false, remaining: null, unavailable: true };
   }
 }
 

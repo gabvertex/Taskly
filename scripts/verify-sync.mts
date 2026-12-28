@@ -230,10 +230,13 @@ const metadata = { app: "taskly", userId: "owner", planId: "pro_monthly" };
 const item = { quantity: 1, current_period_end: 2000000000, price: {
   currency: "eur", unit_amount: 599, recurring: { interval: "month", interval_count: 1 },
 } };
-const sub = { id: "sub_demo", customer: "cus_demo", metadata, status: "active", items: { data: [item] } };
+const sub = {
+  id: "sub_demo", customer: "cus_demo", metadata, status: "active", items: { data: [item] },
+  cancel_at_period_end: false, cancel_at: null as number | null,
+};
 const session = { subscription: sub.id, customer: sub.customer, mode: "subscription", metadata, payment_status: "paid" };
 let events: string[] = [];
-let subscribed: { status?: string; stripeSubscriptionId?: string } = {};
+let subscribed: { status?: string; stripeSubscriptionId?: string; currentPeriodEnd?: string; cancelAtPeriodEnd?: boolean } = {};
 let params = new URLSearchParams();
 let idempotency = "";
 globalThis.fetch = async (input, init) => {
@@ -247,7 +250,9 @@ globalThis.fetch = async (input, init) => {
     return Response.json({ url: "https://checkout.stripe.com/demo" });
   }
   if (url.pathname === "/v1/billing_portal/sessions") {
-    assert.equal(new URLSearchParams(String(init?.body)).get("customer"), sub.customer);
+    const form = new URLSearchParams(String(init?.body));
+    assert.equal(form.get("customer"), sub.customer);
+    assert.equal(new URL(form.get("return_url")!).searchParams.get("tab"), "billing");
     return Response.json({ url: "https://billing.stripe.com/demo" });
   }
   if (url.pathname === "/v1/subscriptions/sub_demo") return Response.json(sub);
@@ -315,11 +320,26 @@ sub.metadata = metadata;
 sub.status = "past_due";
 assert.equal(await deliver("customer.subscription.updated", sub), 200);
 assert.equal(subscribed.status, "past_due");
+sub.status = "active";
+item.current_period_end += 30 * 86400;
+assert.equal(await deliver("customer.subscription.updated", sub), 200);
+assert.equal(subscribed.currentPeriodEnd, new Date(item.current_period_end * 1000).toISOString());
+assert.equal(getPlan(subscribed).id, "pro");
+sub.cancel_at_period_end = true;
+sub.cancel_at = item.current_period_end;
+assert.equal(await deliver("customer.subscription.updated", sub), 200);
+assert.equal(subscribed.cancelAtPeriodEnd, true);
+const scheduled = await verifiedSubscription("owner", subscribed);
+assert.equal(getPlan(scheduled).id, "pro");
+assert.equal(scheduled.cancelAt, subscribed.currentPeriodEnd);
 sub.status = "canceled";
 assert.equal(await deliver("customer.subscription.deleted", sub), 200);
 assert.equal(await deliver(complete, session), 200);
 assert.equal(getPlan(subscribed).id, "starter");
-console.log("OK quattro tariffe Stripe, isolamento, firme, eventi differiti, duplicati e disdetta");
+assert.equal(getPlan(await verifiedSubscription("owner", subscribed)).id, "starter");
+assert.equal((await startPlan("team_yearly")).status, 200);
+assert.equal(params.get("customer"), sub.customer);
+console.log("OK quattro tariffe, firme, eventi differiti, portale, rinnovo, disdetta e riattivazione");
 
 process.env.FORMSUBMIT_TOKEN = "test-endpoint-0001";
 const { POST: support } = await import("../src/app/api/support/route");
@@ -397,7 +417,12 @@ providerStatus = 200;
 assert.equal((await ask()).status,200);
 assert.equal(subscription.aiQuota.count,1);
 assert.equal((await ask()).status,429);
-console.log("OK credito AI restituito su errore e limite dopo il successo");
+globalThis.fetch = async (input) => {
+  assert.ok(new URL(String(input)).pathname.endsWith("/profiles"));
+  return Response.json({ message: "temporarily unavailable" }, { status: 400 });
+};
+assert.equal((await ask()).status, 503);
+console.log("OK rimborso AI, limite giornaliero e blocco se il contatore non è disponibile");
 
 const meetings = await import("../src/app/api/meetings/route");
 let storedMeeting;

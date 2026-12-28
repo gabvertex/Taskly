@@ -87,6 +87,9 @@ export async function POST(request: NextRequest) {
   // Quota giornaliera (5/giorno Starter, illimitati piani a pagamento).
   // Minichat e chat condividono questa route: un solo contatore per tutto.
   const quota = await checkAiQuota(request);
+  if (quota.unavailable) {
+    return NextResponse.json({ error: "Verifica del piano non disponibile. Riprova tra poco.", code: "AI_QUOTA_UNAVAILABLE" }, { status: 503 });
+  }
   if (!quota.allowed) {
     return NextResponse.json(
       {

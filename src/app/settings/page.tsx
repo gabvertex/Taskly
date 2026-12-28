@@ -120,6 +120,10 @@ function SettingsContent() {
   const [subscription, setSubscription] = useState<any>(null);
   const [loadingPortal, setLoadingPortal] = useState(false);
   const activePlan = getPlan(subscription);
+  const billingEnd = subscription?.cancelAt || subscription?.currentPeriodEnd;
+  const billingDate = billingEnd ? new Date(billingEnd).toLocaleDateString(
+    language === "en" ? "en-GB" : "it-IT", { dateStyle: "long" },
+  ) : null;
   const [billingMessage, setBillingMessage] = useState("");
 
   // Modals & feedback
@@ -160,11 +164,18 @@ function SettingsContent() {
   }, []);
 
   useEffect(() => {
-    apiFetch("/user/subscription")
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => setSubscription(data?.subscription || { status: "inactive", plan: "Starter" }))
-      .catch(() => setSubscription({ status: "inactive", plan: "Starter" }));
-  }, []);
+    if (activeTab !== "billing") return;
+    const controller = new AbortController();
+    apiFetch("/user/subscription", { cache: "no-store", signal: controller.signal })
+      .then(res => res.ok ? res.json() : null)
+      .then(data => {
+        if (!controller.signal.aborted) setSubscription(data?.subscription ?? { status: "unavailable" });
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setSubscription({ status: "unavailable" });
+      });
+    return () => controller.abort();
+  }, [activeTab]);
 
   // Stato reale delle integrazioni (Google/Slack/Zoom) dal server.
   useEffect(() => {
@@ -332,7 +343,7 @@ function SettingsContent() {
     try {
       const res = await apiFetch("/billing/portal", { method: "POST" });
       const data = await res.json();
-      if (!res.ok) throw new Error(data.message || t("m.errPortal"));
+      if (!res.ok || !data.url?.startsWith("https://billing.stripe.com/")) throw new Error(data.message || t("m.errPortal"));
       window.location.href = data.url;
     } catch (error: any) {
       setBillingMessage(error.message || t("m.errPortalOpen"));
@@ -1185,6 +1196,11 @@ function SettingsContent() {
                     </p>
                   </div>
 
+                  {!subscription || subscription.status === "unavailable" ? (
+                    <p role="status" className="text-sm text-gray-600 dark:text-gray-300">
+                      {subscription ? t("m.billingUnavailable") : t("loading")}
+                    </p>
+                  ) : (
                   <div className="p-6 rounded-2xl bg-gradient-to-br from-(--accent)/10 to-(--accent-300)/5 border border-(--accent)/20 flex flex-col md:flex-row md:items-center justify-between gap-6">
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
@@ -1201,6 +1217,15 @@ function SettingsContent() {
                           ? t("land.prProF2")
                           : t("m.planStarterDesc")}
                       </p>
+                      {subscription.status === "past_due" && (
+                        <p role="status" className="text-sm font-semibold text-amber-700 dark:text-amber-400">{t("m.pastDue")}</p>
+                      )}
+                      {activePlan.id !== "starter" && billingDate &&
+                        (subscription.cancelAt || subscription.cancelAtPeriodEnd || subscription.status === "active") && (
+                        <p className="text-sm font-medium">
+                          {tWith(subscription.cancelAt || subscription.cancelAtPeriodEnd ? "m.accessUntil" : "m.renewalDate", { date: billingDate })}
+                        </p>
+                      )}
                     </div>
 
                     <button
@@ -1212,6 +1237,7 @@ function SettingsContent() {
                       {loadingPortal ? t("loading", "Caricamento...") : t("m.manageStripe")}
                     </button>
                   </div>
+                  )}
 
                   {billingMessage && (
                     <p className="text-xs font-semibold text-amber-600 dark:text-amber-400">{billingMessage}</p>
