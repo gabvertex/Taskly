@@ -342,6 +342,7 @@ assert.equal(params.get("customer"), sub.customer);
 console.log("OK quattro tariffe, firme, eventi differiti, portale, rinnovo, disdetta e riattivazione");
 
 process.env.FORMSUBMIT_TOKEN = "test-endpoint-0001";
+process.env.SUPPORT_EMAIL = "gabriele.forestieri0912@gmail.com";
 const { POST: support } = await import("../src/app/api/support/route");
 const formRequest = (data: object) => request("support", "POST", data, {"Content-Type":"application/json"});
 const form = { name:" QA ", email:"qa@example.invalid", message:" Test ", _cc:"ignored@example.invalid" };
@@ -370,6 +371,10 @@ reply = () => Response.json({success:"false"});
 assert.equal((await support(formRequest(form))).status, 502);
 reply = () => new Response("bad gateway");
 assert.equal((await support(formRequest(form))).status, 502);
+reply = () => new Response("sensitive provider details", {status:403});
+assert.deepEqual(await (await support(formRequest(form))).json(), {error:"provider_rejected", retryInBrowser:true});
+reply = () => new Response("timeout", {status:408});
+assert.deepEqual(await (await support(formRequest(form))).json(), {error:"provider_rejected"});
 reply = () => new Response("sensitive provider details", {status:500});
 assert.deepEqual(await (await support(formRequest(form))).json(), {error:"provider_unavailable"});
 reply = () => { throw new DOMException("timeout", "TimeoutError"); };

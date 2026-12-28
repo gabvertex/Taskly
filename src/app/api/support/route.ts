@@ -53,7 +53,14 @@ export async function POST(request: Request) {
     }
     if (response.status === 429) return failure(429, "delivery_failed");
     if (response.status >= 500) return failure(502, "provider_unavailable");
-    if (!response.ok) return failure(502, "provider_rejected");
+    if (!response.ok) {
+      // Only a definitive rejection may be retried from the browser. Never expose the token.
+      if (response.status >= 400 && response.status < 500 && response.status !== 408 &&
+          inbox === "gabriele.forestieri0912@gmail.com") {
+        return NextResponse.json({ error: "provider_rejected", retryInBrowser: true }, { status: 502 });
+      }
+      return failure(502, "provider_rejected");
+    }
     if (!(data?.success === true || data?.success === "true")) return failure(502, "delivery_failed");
     return NextResponse.json({ success: true });
   } catch (error) {

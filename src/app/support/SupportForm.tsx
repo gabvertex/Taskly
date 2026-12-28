@@ -2,6 +2,28 @@
 import { useLanguage } from "../../lib/LanguageContext";
 import React, { useState } from "react";
 
+const contact = "gabriele.forestieri0912@gmail.com";
+
+async function submitFromBrowser(name: string, email: string, message: string) {
+  const response = await fetch("https://formsubmit.co/ajax/" + contact, {
+    method: "POST",
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    credentials: "omit",
+    redirect: "error",
+    signal: AbortSignal.timeout(35000),
+    body: JSON.stringify({
+      ...(name.trim() && { name: name.trim() }),
+      ...(email.trim() && { email: email.trim() }),
+      message: message.trim(),
+      _subject: "Taskly - richiesta di assistenza",
+      _url: window.location.origin + "/support",
+    }),
+  });
+  const result = await response.json().catch(() => null);
+  return response.ok && (result?.success === true || result?.success === "true") &&
+    !/activat|confirm your email/i.test(String(result?.message ?? ""));
+}
+
 export default function SupportForm() {
   const { t } = useLanguage();
   const [message, setMessage] = useState("");
@@ -24,7 +46,8 @@ export default function SupportForm() {
       });
 
       const result = await res.json().catch(() => null);
-      if (res.ok && result?.success === true) {
+      const retry = res.status === 502 && result?.error === "provider_rejected" && result?.retryInBrowser === true;
+      if ((res.ok && result?.success === true) || (retry && await submitFromBrowser(name, email, message))) {
         setStatus("success");
         setMessage("");
         setEmail("");
@@ -59,7 +82,6 @@ export default function SupportForm() {
 
   // I client di posta possono troncare URI lunghi. In quel caso lasciamo
   // il testo nel modulo e chiediamo di copiarlo prima di aprire la bozza.
-  const contact = "gabriele.forestieri0912@gmail.com";
   const mailto = "mailto:" + contact + "?subject=Taskly%20Support";
   const body = new URLSearchParams({ body: message.replace(/\r?\n/g, "\r\n") }).toString().replaceAll("+", "%20");
   const fits = mailto.length + body.length + 1 <= 1800;
