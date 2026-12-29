@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart' show AuthException;
 
 import '../providers/auth_provider.dart';
 import '../providers/language_provider.dart';
@@ -42,6 +43,14 @@ class _LoginScreenState extends State<LoginScreen> {
     try {
       await auth.login(email, password);
       // Il token cambia → AppNavigator mostra automaticamente il MainShell.
+    } on AuthException catch (e) {
+      if (!mounted) return;
+      final pending = e.code == 'email_not_confirmed';
+      showAppDialog(
+        context,
+        t(pending ? 'verifyTitle' : 'error'),
+        t(pending ? 'verifyEmail' : 'loginFailed'),
+      );
     } on ApiException catch (e) {
       if (mounted) {
         showAppDialog(

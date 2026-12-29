@@ -19,6 +19,7 @@ export default function LoginPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(false);
   const [recovery, setRecovery] = useState<"request" | "reset" | null>(null);
+  const [unconfirmed, setUnconfirmed] = useState(false);
   const [notice, setNotice] = useState("");
   const recoveryCode = React.useRef("");
   const recoveryHash = React.useRef("");
@@ -76,6 +77,7 @@ export default function LoginPage() {
   const handleLogin = async (e: FormEvent) => {
     e.preventDefault();
     setError("");
+    setUnconfirmed(false);
     setLoading(true);
 
     try {
@@ -93,7 +95,9 @@ export default function LoginPage() {
 
       continueAfterLogin();
     } catch (err: any) {
-      setError(err.response?.data?.message || t("auth.loginError"));
+      const pending = err.response?.data?.code === "email_not_confirmed";
+      setUnconfirmed(pending);
+      setError(t(pending ? "auth.emailPending" : "auth.loginError"));
     } finally {
       setLoading(false);
     }
@@ -145,6 +149,9 @@ export default function LoginPage() {
               {error && (
                 <div className="mb-3 p-2.5 text-xs bg-red-100 border border-red-400 text-red-700 rounded-xl text-sm">
                   {error}
+                  {unconfirmed && !recovery && (
+                    <Link href="/register#resend" className="block mt-2 underline">{t("auth.resendSignup")}</Link>
+                  )}
                 </div>
               )}
               {notice && <p role="status" className="mb-4 text-sm text-emerald-700 dark:text-emerald-300">{notice}</p>}

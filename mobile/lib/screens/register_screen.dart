@@ -42,13 +42,14 @@ class _RegisterScreenState extends State<RegisterScreen> {
 
     setState(() => _loading = true);
     try {
-      await auth.register(name, email, password);
+      final pending = await auth.register(name, email, password);
       if (!mounted) return;
+      if (pending) _passwordController.clear();
       await showDialog<void>(
         context: context,
         builder: (ctx) => AlertDialog(
-          title: Text(t('registrationSuccessTitle')),
-          content: Text(t('registrationSuccess')),
+          title: Text(t(pending ? 'verifyTitle' : 'registrationSuccessTitle')),
+          content: Text(t(pending ? 'verifyEmail' : 'registrationSuccess')),
           actions: [
             TextButton(
               onPressed: () {

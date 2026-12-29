@@ -58,21 +58,18 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> register(String name, String email, String password) async {
+  /// Returns true if the user still needs to confirm their email.
+  Future<bool> register(String name, String email, String password) async {
     final res = await _supabase.auth.signUp(
       email: email,
       password: password,
       data: {'name': name},
     );
     // Se è richiesta la conferma email, Supabase non restituisce la sessione.
-    if (res.session == null) {
-      throw ApiException(
-        201,
-        'Account creato. Controlla la tua email per confermare la registrazione.',
-      );
-    }
+    if (res.session == null) return true;
     _user = _userFromSession(res.session!);
     notifyListeners();
+    return false;
   }
 
   /// Login con Google tramite flusso OAuth (browser di sistema).

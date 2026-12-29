@@ -44,6 +44,56 @@ assert.ok(!requests.some((r) => r.startsWith("DELETE")));
 console.log("OK Supabase, paginazione, sessioni isolate e scrittura rifiutata");
 
 const { NextRequest } = await import("next/server");
+const { POST: register } = await import("../src/app/api/auth/register/route");
+const { POST: login } = await import("../src/app/api/auth/login/route");
+const { POST: confirm } = await import("../src/app/api/auth/confirm/route");
+const authPost = (fields: object) => new NextRequest("https://example.invalid/api/auth/confirm", {
+  method:"POST", headers:{"Content-Type":"application/json"}, body:JSON.stringify(fields),
+});
+const signup = { name:"New", email:"new@example.invalid", password:"example-only" };
+const verification = { action:"confirm", tokenHash:"a".repeat(56) };
+let wasVerified = false;
+let sentEmails = 0;
+globalThis.fetch = async (input, init) => {
+  const path = new URL(String(input)).pathname;
+  const body = JSON.parse(String(init?.body || "{}"));
+  if (path.endsWith("/signup")) return Response.json({ id:"pending", email:body.email });
+  if (path.endsWith("/token")) return Response.json({message:"Email not confirmed", code:"email_not_confirmed"}, {status:400});
+  if (path.endsWith("/resend")) {
+    assert.equal(body.type,"signup");
+    assert.equal(body.email,signup.email);
+    sentEmails++;
+    return Response.json({});
+  }
+  if (path.endsWith("/logout")) return new Response(null,{status:204});
+  assert.ok(path.endsWith("/verify"));
+  assert.equal(body.type,"signup");
+  assert.equal(body.token_hash,verification.tokenHash);
+  if (wasVerified) return Response.json({message:"Expired",code:"otp_expired"},{status:403});
+  wasVerified = true;
+  return Response.json({access_token:"test-only",refresh_token:"test-only",expires_in:3600,
+    token_type:"bearer",user:{id:"pending",aud:"authenticated",email_confirmed_at:new Date().toISOString()}});
+};
+assert.equal((await register(authPost({...signup,name:" "}))).status,400);
+const pendingSignup = await register(authPost(signup));
+assert.equal(pendingSignup.status,201);
+assert.equal(pendingSignup.headers.get("set-cookie"),null);
+assert.deepEqual(await pendingSignup.json(),{confirmationRequired:true});
+const blockedLogin = await login(authPost(signup));
+assert.equal(blockedLogin.status,401);
+assert.equal((await blockedLogin.json()).code,"email_not_confirmed");
+assert.equal((await confirm(authPost({action:"confirm",tokenHash:"bad"}))).status,400);
+assert.equal((await confirm(authPost({action:"resend",email:"bad"}))).status,400);
+assert.equal((await confirm(authPost({action:"resend",email:signup.email}))).status,200);
+assert.equal(sentEmails,1);
+assert.equal(wasVerified,false);
+const verifiedSignup = await confirm(authPost({...verification,type:"recovery"}));
+assert.equal(verifiedSignup.status,200);
+assert.equal(verifiedSignup.headers.get("set-cookie"),null);
+assert.deepEqual(await verifiedSignup.json(),{ok:true});
+assert.equal((await confirm(authPost(verification))).status,400);
+console.log("OK registrazione in attesa, accesso bloccato, reinvio e conferma monouso");
+
 const { POST: recover } = await import("../src/app/api/auth/recovery/route");
 const recoveryUrl = process.env.SUPABASE_URL + "/api/auth/recovery";
 const recovery = (payload: object, cookie = "") => recover(new NextRequest(recoveryUrl, {

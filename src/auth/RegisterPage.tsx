@@ -5,7 +5,6 @@ import { useLanguage } from "../lib/LanguageContext";
 import React, { useEffect, useState } from "react";
 import type { FormEvent } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
 import { Button, Card, CardContent, Input } from "../components/UIComponents";
 import { Rocket, ArrowLeft, Mail, Lock, User } from "lucide-react";
 import axios from "axios";
@@ -18,9 +17,38 @@ export default function RegisterPage() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState("");
-  const [success, setSuccess] = useState("");
+  const [step, setStep] = useState<"register" | "pending" | "confirm" | "verified" | "resend">("register");
   const [loading, setLoading] = useState(false);
-  const router = useRouter();
+  const tokenHash = React.useRef("");
+
+  useEffect(() => {
+    const hash = new URLSearchParams(window.location.hash.slice(1));
+    if (hash.has("confirm") || hash.has("resend")) {
+      tokenHash.current = hash.get("confirm") ?? "";
+      setStep(hash.has("confirm") ? "confirm" : "resend");
+      window.history.replaceState(window.history.state, "", "/register");
+    }
+  }, []);
+
+  const handleConfirmation = async (e: FormEvent) => {
+    e.preventDefault();
+    if (loading) return;
+    setLoading(true);
+    setError("");
+    try {
+      await axios.post("/api/auth/confirm", step === "confirm"
+        ? { action: "confirm", tokenHash: tokenHash.current }
+        : { action: "resend", email });
+      tokenHash.current = "";
+      setStep(step === "confirm" ? "verified" : "pending");
+    } catch (err) {
+      const status = axios.isAxiosError(err) ? err.response?.status : undefined;
+      setError(t(status === 429 ? "auth.signupLimit" :
+        status === 400 && step === "confirm" ? "auth.invalidSignupLink" : "auth.verifyUnavailable"));
+    } finally {
+      setLoading(false);
+    }
+  };
 
   // null = SSR/primo paint, poi: Electron → OAuth via browser esterno, browser → GIS.
   const [electron, setElectron] = useState<boolean | null>(null);
@@ -31,7 +59,6 @@ export default function RegisterPage() {
   const handleRegister = async (e: FormEvent) => {
     e.preventDefault();
     setError("");
-    setSuccess("");
     setLoading(true);
 
     try {
@@ -49,12 +76,11 @@ export default function RegisterPage() {
         navigateAfterAuth("/dashboard");
         return;
       }
-      setSuccess(response.data.message);
-      setTimeout(() => {
-        router.push("/login");
-      }, 2000);
-    } catch (err: any) {
-      setError(err.response?.data?.message || t("auth.registerError"));
+      if (!response.data.confirmationRequired) throw new Error("Missing signup result");
+      setPassword("");
+      setStep("pending");
+    } catch (err) {
+      setError(t(axios.isAxiosError(err) && err.response?.status === 429 ? "auth.signupLimit" : "auth.registerError"));
     } finally {
       setLoading(false);
     }
@@ -64,7 +90,6 @@ export default function RegisterPage() {
     credential?: string;
   }) => {
     setError("");
-    setSuccess("");
     setLoading(true);
 
     try {
@@ -84,6 +109,39 @@ export default function RegisterPage() {
       setLoading(false);
     }
   };
+
+  if (step !== "register") {
+    const title = { confirm: "verifyAddress", pending: "checkMail", verified: "verified", resend: "resendSignup" }[step];
+    return (
+      <main className="min-h-screen bg-[#fcfaff] dark:bg-black text-gray-900 dark:text-gray-100 grid place-items-center p-5">
+        <Card className="w-full max-w-sm border-white/40 dark:border-gray-700/40">
+          <CardContent className="p-6 text-center space-y-5">
+            <Mail aria-hidden className="mx-auto text-(--accent)" size={32} />
+            <div role="status" className="space-y-2">
+              <h1 className="text-2xl font-bold">{t("auth." + title)}</h1>
+              {step === "pending" && <p className="break-all font-medium">{email.trim()}</p>}
+              <p className="text-sm text-gray-600 dark:text-gray-300">{t("auth." + (step === "confirm" ? "verify" : step) + "Intro")}</p>
+            </div>
+            {error && <p role="alert" className="text-sm text-red-600 dark:text-red-400">{error}</p>}
+            {(step === "confirm" || step === "resend") && (
+              <form className="space-y-3" onSubmit={handleConfirmation}>
+                {step === "resend" && <Input aria-label="Email" type="email" maxLength={254} autoComplete="email" required
+                  placeholder={t("auth.emailPlaceholder")} value={email} onChange={(e) => setEmail(e.target.value)} />}
+                <Button type="submit" className="w-full" disabled={loading}>
+                  {t(loading ? "auth.busySignup" : step === "confirm" ? "auth.confirmSignup" : "auth.resendSignup")}
+                </Button>
+              </form>
+            )}
+            {step === "pending" && <button className="block mx-auto text-sm underline"
+              onClick={() => setStep("register")}>{t("auth.editSignup")}</button>}
+            {(step === "pending" || (step === "confirm" && error)) && <button className="block mx-auto text-sm underline"
+              onClick={() => { tokenHash.current = ""; setError(""); setStep("resend"); }}>{t("auth.resendSignup")}</button>}
+            <Link href="/login" className="block font-bold text-(--accent) dark:text-(--accent-300)">{t("auth.signIn")}</Link>
+          </CardContent>
+        </Card>
+      </main>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#fcfaff] dark:bg-black text-gray-900 dark:text-gray-100 flex flex-col relative overflow-hidden transition-colors duration-300">
@@ -109,18 +167,13 @@ export default function RegisterPage() {
                   {error}
                 </div>
               )}
-              {success && (
-                <div className="mb-3 p-2.5 text-xs bg-green-100 border border-green-400 text-green-700 rounded-xl text-sm">
-                  {success} Reindirizzamento al login...
-                </div>
-              )}
               <form className="space-y-3.5" onSubmit={handleRegister}>
                 <div className="space-y-1.5">
                   <label className="text-sm font-semibold ml-1 text-gray-700 dark:text-gray-300">{t("auth.fullName")}</label>
                   <div className="relative">
                     <User className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
                     <Input 
-                      type="text" 
+                      type="text" maxLength={100} autoComplete="name"
                       placeholder={t("auth.fullNamePlaceholder")} 
                       className="pl-10 py-2.5 text-sm"
                       value={name}
@@ -137,7 +190,7 @@ export default function RegisterPage() {
                   <div className="relative">
                     <Mail className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
                     <Input 
-                      type="email" 
+                      type="email" maxLength={254} autoComplete="email"
                       placeholder={t("auth.emailPlaceholder")} 
                       className="pl-10 py-2.5 text-sm"
                       value={email}
@@ -154,8 +207,8 @@ export default function RegisterPage() {
                   <div className="relative">
                     <Lock className="absolute left-3.5 top-1/2 -translate-y-1/2 text-gray-400 w-4 h-4" />
                     <Input 
-                      type="password" 
-                      placeholder="••••••••" 
+                      type="password" minLength={8} autoComplete="new-password"
+                      placeholder={t("auth.passwordHint")}
                       className="pl-10 py-2.5 text-sm"
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}

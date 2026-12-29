@@ -26,9 +26,10 @@ export async function POST(request: NextRequest) {
     });
 
     if (error || !data.session) {
-      if (error?.message && /email not confirmed/i.test(error.message)) {
+      if (error?.code === "email_not_confirmed" || /email not confirmed/i.test(error?.message ?? "")) {
         return NextResponse.json(
           {
+            code: "email_not_confirmed",
             message:
               "Email non ancora confermata. Controlla la tua casella di posta.",
           },

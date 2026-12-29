@@ -102,9 +102,13 @@ export async function checkRateLimit(
     process.env.RATE_LIMIT_DISABLED === "true";
   if (disabled) return null;
 
-  const support = request.method === "POST" && request.nextUrl.pathname.replace(/\/$/, "") === "/api/support";
-  const key = (support ? "support:" : "") + getClientIp(request);
-  const limit = support ? Math.min(MAX_REQUESTS, 5) : MAX_REQUESTS;
+  const path = request.nextUrl.pathname.replace(/\/$/, "");
+  const scope = request.method !== "POST" ? "" :
+    path === "/api/support" ? "support:" :
+    path === "/api/auth/confirm" ? "confirm:" :
+    path === "/api/auth/register" ? "register:" : "";
+  const key = scope + getClientIp(request);
+  const limit = scope ? Math.min(MAX_REQUESTS, scope === "confirm:" ? 12 : 5) : MAX_REQUESTS;
   if (
     process.env.UPSTASH_REDIS_REST_URL &&
     process.env.UPSTASH_REDIS_REST_TOKEN

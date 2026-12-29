@@ -10,17 +10,12 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ message: "Invalid JSON body" }, { status: 400 });
     }
 
-    const { name, email, password } = body as {
-      name?: string;
-      email?: string;
-      password?: string;
-    };
-
-    if (!name || !email || !password) {
-      return NextResponse.json(
-        { message: "Name, email and password are required" },
-        { status: 400 },
-      );
+    const name = typeof body?.name === "string" ? body.name.trim() : "";
+    const email = typeof body?.email === "string" ? body.email.trim() : "";
+    const password = body?.password;
+    if (!name || name.length > 100 || email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+        typeof password !== "string" || password.length < 8) {
+      return NextResponse.json({ message: "Invalid registration" }, { status: 400 });
     }
 
     const supabase = createAuthClient();
@@ -30,31 +25,12 @@ export async function POST(request: NextRequest) {
       options: { data: { name } },
     });
 
-    if (error) {
-      if (
-        error.message &&
-        /already registered|already been registered|exists/i.test(error.message)
-      ) {
-        return NextResponse.json(
-          { message: "User already exists with this email" },
-          { status: 400 },
-        );
-      }
-      return NextResponse.json(
-        { message: error.message || "Error registering user" },
-        { status: 400 },
-      );
+    if (error && !["user_already_exists", "email_exists"].includes(error.code ?? "")) {
+      return NextResponse.json({ message: "Registration failed" }, { status: error.status === 429 ? 429 : 400 });
     }
 
-    // If email confirmation is enabled, no session is returned yet
     if (!data.session) {
-      return NextResponse.json(
-        {
-          message:
-            "Account creato. Controlla la tua email per confermare la registrazione.",
-        },
-        { status: 201 },
-      );
+      return NextResponse.json({ confirmationRequired: true }, { status: 201 });
     }
 
     const payload = await buildSessionResponse(data.session);
@@ -62,8 +38,7 @@ export async function POST(request: NextRequest) {
       { message: "User registered successfully", ...payload },
       { status: 201 },
     );
-  } catch (error) {
-    console.error("Registration error:", error);
+  } catch {
     return NextResponse.json(
       { message: "Error registering user" },
       { status: 500 },
