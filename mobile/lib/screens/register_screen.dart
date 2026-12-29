@@ -44,6 +44,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     try {
       final pending = await auth.register(name, email, password);
       if (!mounted) return;
+      setState(() => _loading = false);
       if (pending) _passwordController.clear();
       await showDialog<void>(
         context: context,
@@ -72,7 +73,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     } catch (_) {
       if (mounted) showAppDialog(context, t('error'), t('registrationFailed'));
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted && _loading) setState(() => _loading = false);
     }
   }
 
