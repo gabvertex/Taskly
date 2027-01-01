@@ -213,13 +213,16 @@ function DashboardContent() {
     try {
       const data = page.data && typeof page.data === "object" ? page.data : { text: "" };
       const cloned = JSON.parse(JSON.stringify(data));
+      const rawType = page.type === "brain_dump" ? "braindump" : page.type;
+      const supportedTypes = ["notes", "tasks", "goals", "calendar", "braindump", "empty"];
+      const templateType = supportedTypes.includes(rawType) ? rawType : "notes";
       const saved = saveCustomTemplate({
         title: `${page.label || "Pagina senza titolo"} (template)`,
         category: "Personale",
         description: `Template personalizzato creato da "${page.label || "pagina"}"`,
-        icon: typeof page.icon === "string" ? page.icon : "sparkles",
+        icon: typeof page.icon === "string" && page.icon ? page.icon : "sparkles",
         iconColor: page.iconColor || "text-(--accent)",
-        type: page.type === "tasks" ? "tasks" : "notes",
+        type: templateType,
         data: cloned,
       });
       trackOnboardingEvent("template_saved");
@@ -457,6 +460,16 @@ function DashboardContent() {
 
   const addPage = (pageConfig: any = {}) => {
     const pageType = pageConfig.type || "tasks";
+    // I template condivisi (quick template / copie) non devono mai condividere
+    // riferimenti di dati con la sorgente: cloniamo sempre in profondità.
+    let initialData = null;
+    if (pageConfig.initialData !== undefined && pageConfig.initialData !== null) {
+      try {
+        initialData = JSON.parse(JSON.stringify(pageConfig.initialData));
+      } catch {
+        initialData = pageConfig.initialData;
+      }
+    }
     const curPages = Array.isArray(pages) ? pages : [];
     const maxPages = plan && plan.maxPages;
     // Only count non-deleted (active) pages against the plan quota.
@@ -494,13 +507,19 @@ function DashboardContent() {
         pageConfig.iconName ||
         pageConfig.icon ||
         (isTextPage ? "" : "layout-dashboard"),
+      iconColor: pageConfig.iconColor || pageConfig.color || null,
       parentId: pageConfig.parentId || null,
       order: curPages.filter((p) => !p.parentId).length,
       purpose: pageConfig.purpose || null,
       isTemplate: Boolean(pageConfig.isTemplate),
-      initialData: pageConfig.initialData || null,
+      // Proprietà visive/impostazioni copiate quando si duplica una pagina.
+      ...(pageConfig.font !== undefined ? { font: pageConfig.font } : {}),
+      ...(pageConfig.cover !== undefined ? { cover: pageConfig.cover } : {}),
+      ...(pageConfig.locked !== undefined ? { locked: pageConfig.locked } : {}),
+      initialData,
       data:
-        pageConfig.initialData || (pageType === "empty" ? { text: "" } : []),
+        initialData ||
+        (pageType === "empty" || pageType === "notes" ? { text: "" } : []),
     };
 
     setPages((prev) => {
@@ -528,11 +547,25 @@ function DashboardContent() {
             const hasBlocks =
               d && typeof d === "object" && !Array.isArray(d) && Array.isArray(d.blocks);
             if (hasBlocks) {
-              const exists = d.blocks.some(
+              // Dal menu "/" delle note: il blocco di trigger (es. "/") viene
+              // sostituito dal link, senza dipendere dal commit locale di
+              // NotesView (che verrebbe perso navigando alla sottopagina).
+              const replaceBlockId =
+                pageConfig.replaceBlockId != null
+                  ? String(pageConfig.replaceBlockId)
+                  : null;
+              const kept = replaceBlockId
+                ? d.blocks.filter(
+                    (b) => !b || String(b.id) !== replaceBlockId,
+                  )
+                : d.blocks;
+              const exists = kept.some(
                 (b) => b && b.type === "page-ref" && String(b.pageId) === String(newPageId),
               );
               if (!exists) {
-                next[idx] = { ...parent, data: { ...d, blocks: [...d.blocks, link] } };
+                next[idx] = { ...parent, data: { ...d, blocks: [...kept, link] } };
+              } else if (replaceBlockId) {
+                next[idx] = { ...parent, data: { ...d, blocks: kept } };
               }
             } else {
               const rawText =
@@ -728,20 +761,20 @@ function DashboardContent() {
 
   const duplicatePage = (id) => {
     const source = pages.find((p) => String(p.id) === String(id));
-    if (!source) return;
-    const newId =
-      typeof crypto !== "undefined" && crypto.randomUUID
-        ? crypto.randomUUID()
-        : `pg_${Date.now()}_${Math.floor(Math.random() * 1e6)}`;
-    const newPage = {
-      ...source,
-      id: newId,
-      label: source.label + " (copia)",
-      order: pages.filter((p) => !p.parentId).length,
-      data: source.data ? JSON.parse(JSON.stringify(source.data)) : null,
-    };
-    setPages((prev) => [...prev, newPage]);
-    router.push(`/dashboard?page=${newId}`);
+    if (!source || source.deleted) return;
+    addPage({
+      type: source.type || "empty",
+      label: source.label ? `Copia di ${source.label}` : "Copia di Pagina",
+      icon: source.icon,
+      iconColor: source.iconColor,
+      parentId: source.parentId || null,
+      initialData: source.data,
+      purpose: source.purpose,
+      isTemplate: source.isTemplate,
+      font: source.font,
+      cover: source.cover,
+      locked: source.locked,
+    });
   };
 
   const nestPage = (pageId, parentId) => {
@@ -2714,6 +2747,12 @@ const ensureTab = React.useCallback((page: any) => {
             : `page_${Date.now()}`;
           // Il modal converte già in pagina modificabile quando il toggle è
           // attivo; qui si clona in profondità per non riusare gli stessi id.
+          const templateData =
+            template.data !== undefined
+              ? template.data
+              : template.type === "empty"
+                ? { text: "" }
+                : [];
           const newPage = {
             id: newPageId,
             label: template.title,
@@ -2724,7 +2763,7 @@ const ensureTab = React.useCallback((page: any) => {
             // MAI Date.now(): sort_order è integer su Postgres e overflowa
             // (500 a ogni salvataggio + banner rossi). Basta l'indice in coda.
             order: pages.filter((p) => !p.parentId).length,
-            data: JSON.parse(JSON.stringify(template.data)),
+            data: JSON.parse(JSON.stringify(templateData)),
             deleted: false,
             createdAt: new Date().toISOString(),
           };

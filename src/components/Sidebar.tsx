@@ -322,6 +322,11 @@ export default function Sidebar({
         iconColor: pageToDup.iconColor,
         parentId: pageToDup.parentId || null,
         initialData: pageToDup.data,
+        purpose: pageToDup.purpose,
+        isTemplate: pageToDup.isTemplate,
+        font: pageToDup.font,
+        cover: pageToDup.cover,
+        locked: pageToDup.locked,
       });
   };
 

@@ -58,6 +58,9 @@ export default function TemplateGalleryModal({
         // eslint-disable-next-line react-hooks/set-state-in-effect
         setTemplates(loadAllTemplates());
       } catch {}
+      // Riapre sempre sulla griglia: dopo un'anteprima chiusa con "Usa" lo
+      // stato resterebbe altrimenti bloccato su quel template.
+      setPreviewingTemplate(null);
     }
   }, [isOpen]);
 

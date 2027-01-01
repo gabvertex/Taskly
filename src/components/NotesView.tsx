@@ -187,7 +187,12 @@ function getColorClass(color) {
   return found ? found.class : TEXT_COLORS[0].class;
 }
 
-function migrateOldData(data) {
+function headingBlockType(level) {
+  const n = Number(level) || 1;
+  return n <= 1 ? "h1" : n === 2 ? "h2" : "h3";
+}
+
+export function migrateOldData(data) {
   if (!data || (typeof data === "object" && !data.text && !data.blocks)) {
     return { blocks: [createBlock("text")], tags: data?.tags || [] };
   }
@@ -202,13 +207,15 @@ function migrateOldData(data) {
   if (data.text && !data.blocks) {
     const lines = (data.text || "").split("\n");
     const blocks: any[] = [];
+    let numberedCount = 0;
     for (const line of lines) {
       if (!line.trim()) continue;
       const heading = /^(#{1,6})\s+(.*)$/.exec(line);
       if (heading) {
+        numberedCount = 0;
         blocks.push({
           id: generateId(),
-          type: "heading",
+          type: headingBlockType(heading[1].length),
           content: heading[2],
           color: "default",
         });
@@ -216,6 +223,7 @@ function migrateOldData(data) {
       }
       const checkbox = /^\s*-\s*\[([ xX])\]\s+(.*)$/.exec(line);
       if (checkbox) {
+        numberedCount = 0;
         blocks.push({
           id: generateId(),
           type: "checkbox",
@@ -225,16 +233,35 @@ function migrateOldData(data) {
         });
         continue;
       }
-      const bullet = /^\s*[-*]\s+(.*)$/.exec(line);
+      if (/^\s*---+\s*$/.test(line)) {
+        numberedCount = 0;
+        blocks.push({ id: generateId(), type: "divider" });
+        continue;
+      }
+      const bullet = /^\s*[-*•](?:\s+(.*))?$/.exec(line);
       if (bullet) {
+        numberedCount = 0;
         blocks.push({
           id: generateId(),
-          type: "text",
-          content: "• " + bullet[1],
+          type: "bullet",
+          content: bullet[1] || "",
           color: "default",
         });
         continue;
       }
+      const numbered = /^\s*\d+[.)]\s+(.*)$/.exec(line);
+      if (numbered) {
+        numberedCount += 1;
+        blocks.push({
+          id: generateId(),
+          type: "numbered",
+          content: numbered[1],
+          number: numberedCount,
+          color: "default",
+        });
+        continue;
+      }
+      numberedCount = 0;
       blocks.push({
         id: generateId(),
         type: "text",
@@ -247,9 +274,19 @@ function migrateOldData(data) {
       tags: data.tags || [],
     };
   }
-  if (data.blocks) {
+  if (Array.isArray(data.blocks)) {
+    // Normalizza anche eventuali blocchi "heading" salvati dalle versioni
+    // precedenti (il renderer usa h1/h2/h3).
+    const normalized = data.blocks.map((b: any) => {
+      if (!b || typeof b !== "object") return b;
+      if (b.type === "heading") {
+        const { level, ...rest } = b;
+        return { ...rest, type: headingBlockType(level) };
+      }
+      return b;
+    });
     return {
-      blocks: data.blocks,
+      blocks: normalized.length > 0 ? normalized : [createBlock("text")],
       tags: data.tags || [],
       ...(Array.isArray(data.comments) ? { comments: data.comments } : {}),
     };
@@ -533,12 +570,15 @@ function BlockItem({
         if (selected.isPage) {
           // Sottopagina: titolo vuoto, l'header mostra il placeholder
           // "Nuova pagina" con autofocus (niente titoli precompilati).
+          // replaceBlockId: la dashboard rimuove il blocco di trigger e
+          // inserisce il page-ref nella stessa transazione (niente race col
+          // commit locale di NotesView, che altrimenti lascerebbe il "/").
           onAddPage &&
             onAddPage({
               type: selected.type,
               parentId: activePageId,
+              replaceBlockId: block.id,
             });
-          onDelete(block.id);
         } else {
           const properBlock = createBlock(selected.type);
           onUpdate(block.id, { ...properBlock, id: block.id });
@@ -746,12 +786,14 @@ function BlockItem({
                       if (bt.isPage) {
                         // Sottopagina: titolo vuoto, l'header mostra il
                         // placeholder "Nuova pagina" con autofocus.
+                        // replaceBlockId: vedi handleKeyDown (rimuove il "/"
+                        // nella stessa transazione che inserisce il page-ref).
                         onAddPage &&
                           onAddPage({
                             type: bt.type,
                             parentId: activePageId,
+                            replaceBlockId: block.id,
                           });
-                        onDelete(block.id);
                       } else {
                         const properBlock = createBlock(bt.type);
                         onUpdate(block.id, { ...properBlock, id: block.id });

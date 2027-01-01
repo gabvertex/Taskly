@@ -1,3 +1,5 @@
+import { toEditablePageTemplate } from "./templateToBlocks";
+
 export interface PageTemplate {
   id: string;
   title: string;
@@ -5,7 +7,7 @@ export interface PageTemplate {
   description: string;
   icon: string;
   iconColor: string;
-  type: "notes" | "tasks";
+  type: "notes" | "tasks" | "goals" | "calendar" | "braindump" | "empty";
   isCustom?: boolean;
   data: any;
 }
@@ -204,6 +206,28 @@ export const BUILTIN_TEMPLATES: PageTemplate[] = [
 
 const CUSTOM_TEMPLATES_KEY = "taskly_custom_templates_v1";
 
+/** I vecchi "Salva come template" salvavano goals/calendar/braindump come
+ *  notes con dati non testuali: alla lettura li convertiamo in blocchi. */
+function normalizeCustomTemplate(tpl: any): PageTemplate {
+  if (!tpl || typeof tpl !== "object") return tpl;
+  const data = tpl.data;
+  const looksLikeNotes =
+    data &&
+    typeof data === "object" &&
+    !Array.isArray(data) &&
+    (Array.isArray(data.blocks) || typeof data.text === "string");
+  if (tpl.type === "notes" && !looksLikeNotes) {
+    const guess =
+      Array.isArray(data) &&
+      data.some((g: any) => g && (Array.isArray(g.subGoals) || typeof g.level === "number"))
+        ? "goals"
+        : "tasks";
+    const converted = toEditablePageTemplate({ ...tpl, type: guess });
+    return { ...tpl, type: "empty", data: (converted as any).data };
+  }
+  return tpl as PageTemplate;
+}
+
 export function loadAllTemplates(): PageTemplate[] {
   if (typeof window === "undefined") return BUILTIN_TEMPLATES;
   try {
@@ -211,7 +235,10 @@ export function loadAllTemplates(): PageTemplate[] {
     if (raw) {
       const customs = JSON.parse(raw);
       if (Array.isArray(customs)) {
-        return [...BUILTIN_TEMPLATES, ...customs];
+        return [
+          ...BUILTIN_TEMPLATES,
+          ...customs.map(normalizeCustomTemplate).filter(Boolean),
+        ];
       }
     }
   } catch {}

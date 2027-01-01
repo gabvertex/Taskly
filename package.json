@@ -10,7 +10,7 @@
     "lint": "eslint",
     "docs:check": "tsx scripts/check-docs.mts",
     "verify:sync": "tsx scripts/verify-sync.mts",
-    "verify:pages": "tsx scripts/verify-page-icons.mts && tsx scripts/verify-pageheader.mts",
+    "verify:pages": "tsx scripts/verify-page-icons.mts && tsx scripts/verify-pageheader.mts && tsx scripts/verify-page-creation.mts",
     "mcp": "tsx mcp/server.ts",
     "mcp:inspect": "npx @modelcontextprotocol/inspector tsx mcp/server.ts"
   },

@@ -110,7 +110,7 @@ function markdownTextToBlocks(text: string): any[] {
   for (const rawLine of lines) {
     const line = rawLine.trim();
     if (!line) continue;
-    const h = /^(#{1,3})\s+(.*)$/.exec(line);
+    const h = /^(#{1,6})\s+(.*)$/.exec(line);
     if (h) {
       blocks.push({ id: genId("h"), type: h[1].length === 1 ? "h1" : h[1].length === 2 ? "h2" : "h3", content: h[2] });
       continue;
